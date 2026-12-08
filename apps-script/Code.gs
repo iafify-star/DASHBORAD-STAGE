@@ -6,6 +6,7 @@
  *   Summary        أرقام Staging وPending Staging ووقت التحديث (بتتكتب من جديد كل مرة)
  *   Sort_Jobs      كل جوبة سورتيشن بالأسامي — بيمسح أيام التاريخ اللي اتبعت ويكتبه من جديد (التواريخ القديمة بتفضل = هيستوري)
  *   Staging_Totes  كل توت في الاستيدج وقت آخر Export بالأسامي (بتتكتب من جديد كل مرة)
+ *   Dispatch_Pallets  كل بالتة في Pending Dispatch بالفرع والكمية (بتتكتب من جديد كل مرة)
  *
  * الموقع بيقرا التابات دي مباشرة من الشيت.
  */
@@ -46,6 +47,20 @@ function doPost(e) {
       const at = d.stageTotes.at || now;
       const rows = d.stageTotes.rows.map((r) => [at, r[0], r[2], r[1], r[7] ? 'Y' : '', r[3], r[4], r[5], r[6] || '', r[8] || '']);
       sh.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
+    }
+
+    // ---------- Dispatch_Pallets ----------
+    if (d.dispatch && d.dispatch.pallets) {
+      const sh = ss.getSheetByName('Dispatch_Pallets') || ss.insertSheet('Dispatch_Pallets');
+      if (sh.getLastRow() < 1) sh.appendRow(['Read At', 'Pallet ID', 'DS Code', 'Branch', 'Qty', 'Totes', 'Released At', 'Aging (h)', 'Current Loc']);
+      if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).clearContent();
+      const at = d.dispatch.at || now;
+      const rows = d.dispatch.pallets.map((r) => [at, r[0], r[1], r[2] || '', r[3], r[4], r[5] || '', r[6] || '', r[7] || '']);
+      if (rows.length) {
+        sh.getRange(2, 1, rows.length, 1).setNumberFormat('@');
+        sh.getRange(2, 7, rows.length, 1).setNumberFormat('@');
+        sh.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
+      }
     }
 
     // ---------- Summary ----------
