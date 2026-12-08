@@ -292,7 +292,8 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
 
   async function renderPages(html) {
     const fr = document.createElement('iframe');
-    fr.style.cssText = 'position:fixed;left:-12000px;top:0;width:794px;height:1123px;border:0';
+    fr.style.cssText = 'position:fixed;left:-12000px;top:0;width:794px;height:1123px;border:0;overflow:hidden';
+    fr.setAttribute('scrolling', 'no');
     document.body.appendChild(fr);
     const doc = fr.contentDocument;
     doc.open(); doc.write(html); doc.close();
@@ -300,6 +301,9 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     try { await doc.fonts.ready; } catch (e) {}
     await sleep(400);
     doc.querySelectorAll('.printbar').forEach((e) => e.remove());
+    // من غير سكرول بار: عرض الصفحة لازم يبقى 794 بالظبط زي الرسم، وإلا أماكن القطع تتزحلق وتقطع في نص السطر
+    doc.documentElement.style.overflow = 'hidden'; doc.body.style.overflow = 'hidden'; doc.body.style.margin = '0';
+    await sleep(150);
     let pages = [...doc.querySelectorAll('.page')];
     if (!pages.length) pages = [doc.body];
     const canvases = [];
@@ -318,6 +322,24 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     return canvases;
   }
 
+
+  // بنتأكد من الرسم نفسه إن خط القطع مش معدّي على كلام: بنطلع لفوق لحد سطر فاضي، وبعدين لأول السطر في الجدول
+  function snapCut(canvas, s, endCss, minCss) {
+    try {
+      const ctx = canvas.getContext('2d');
+      const x0 = Math.round(40 * s), W = Math.round(714 * s);
+      const line = (py) => ctx.getImageData(x0, py, W, 1).data;
+      const clean = (d) => { for (let i = 4; i < d.length; i += 4) if (Math.abs(d[i] - d[0]) > 10 || Math.abs(d[i + 1] - d[1]) > 10 || Math.abs(d[i + 2] - d[2]) > 10) return false; return true; };
+      const lim = Math.round(minCss * s);
+      let py = Math.min(Math.round(endCss * s), canvas.height - 1);
+      while (py > lim && !clean(line(py))) py--;
+      if (py <= lim) return endCss;
+      const c0 = line(py), key = (d) => d[0] + ',' + d[1] + ',' + d[2];
+      let q = py;
+      while (q - 1 > lim && py - q < 40 * s) { const d = line(q - 1); if (!clean(d) || key(d) !== key(c0)) break; q--; }
+      return q / s;
+    } catch (e) { return endCss; }
+  }
 
   async function downloadPdf(html, filename) {
     const JsPDF = (window.jspdf && window.jspdf.jsPDF) || (typeof jspdf !== 'undefined' && jspdf.jsPDF);
@@ -339,6 +361,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
           else {
             const cands = breaks.filter((b) => b > y + 80 && b <= end);
             if (cands.length) end = cands[cands.length - 1];
+            end = snapCut(canvas, s, end, y + 80);
           }
           const hPx = Math.round((end - y) * s);
           const part = document.createElement('canvas');
