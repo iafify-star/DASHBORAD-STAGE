@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>داش بورد CAIID01</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#F4F4F1;font:14px Tahoma,'Segoe UI',sans-serif;color:#16161A}
+header{background:#F1E02E;padding:14px 24px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;position:sticky;top:0;z-index:2;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+header img{height:44px;border-radius:6px} header h1{font-size:22px} header .sub{font-size:12px;color:#444}
+.ctl{margin-right:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+input,select{border:1px solid #16161A;border-radius:8px;padding:8px 10px;font:14px Tahoma;background:#fff}
+button{border:0;border-radius:8px;padding:9px 14px;font:bold 13px Tahoma;cursor:pointer;background:#16161A;color:#fff}
+button:disabled{opacity:.5}
+button.y{background:#DB3332} button.g{background:#fff;color:#16161A;border:1px solid #16161A}
+main{padding:20px 24px;max-width:1400px;margin:auto}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.kpi{background:#fff;border-radius:12px;padding:16px 18px;border:1px solid #E2E2DE}
+.kpi.dark{background:#16161A;color:#fff;border:0} .kpi.dark .v{color:#F1E02E} .kpi.dark .k,.kpi.dark .d{color:#bbb}
+.k{font-size:12px;color:#6E6E76;font-weight:bold} .v{font-size:32px;font-weight:900;margin-top:4px;font-family:Impact,'Arial Black',sans-serif;letter-spacing:.5px} .d{font-size:12px;color:#6E6E76;margin-top:2px}
+.pdfs{display:flex;gap:10px;margin:18px 0;flex-wrap:wrap;background:#fff;border:1px solid #E2E2DE;border-radius:12px;padding:12px 14px;align-items:center}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.card{background:#fff;border:1px solid #E2E2DE;border-radius:12px;padding:14px 16px;overflow-x:auto}
+.card h2{font-size:16px;margin-bottom:10px;display:flex;gap:8px;align-items:center} .card h2 span{font-size:12px;color:#6E6E76;font-weight:normal;margin-right:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:right;font-size:11px;color:#6E6E76;border-bottom:2px solid #16161A;padding:6px} th.n,td.n{text-align:left;font-variant-numeric:tabular-nums}
+td{padding:6px;border-bottom:1px solid #EEE;vertical-align:middle} td.big{font-weight:900;font-size:15px}
+tr:nth-child(2) td{background:#FFF9C9}
+.id{font-size:11px;color:#888;direction:ltr;text-align:right}
+.bar{height:10px;background:#EEE;border-radius:5px;min-width:90px;overflow:hidden} .bar i{display:block;height:100%;background:#F1C400;border-radius:5px}
+.empty{text-align:center;color:#888;padding:24px}
+.msg{font-size:12px;font-weight:bold}
+.note{margin-top:16px;font-size:12px;color:#6E6E76}
+.login{max-width:380px;margin:12vh auto;background:#fff;border-radius:16px;padding:28px;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px}
+.login img{height:60px;align-self:center;border-radius:8px} .login p{color:#6E6E76} .err{color:#DB3332;font-weight:bold;min-height:18px}
+.loading{text-align:center;margin-top:30vh;font-size:18px}
+@media (max-width:1000px){.kpis,.cols{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

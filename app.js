@@ -1,0 +1,560 @@
+/* CAIID01 Dashboard — site (GitHub Pages)
+   الداتا مش متخزنة هنا. بتيجي من Google Apps Script بتاعك بالمفتاح السري. */
+(function () {
+  'use strict';
+  const EXTRA_NAMES = {}; // بيتملى من الداتا (اللي متعلّم lead)
+  const MANAGER_NAME = 'Ibrahim Afify';
+  const SHIFTS = {
+    all:     { label: 'كل اليوم', from: '00:00', to: '23:59' },
+    night:   { label: 'وردية الليل (1ص – 9ص)', from: '01:00', to: '08:59' },
+    morning: { label: 'وردية الصبح (9ص – 5م)', from: '09:00', to: '16:59' },
+    evening: { label: 'وردية المسا (5م – 1ص)', from: '17:00', to: '00:59' },
+  };
+  const LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAACCCAIAAACM+RDDAAAkwklEQVR42u19eZxdRZX/OVV3fUvvS5ZOukNn6XTSwYQsssxgZIiigtsIRgYcRURBRUVnBEFcRuenII6KC64o4gIK4yASSUCBQAJJCGTtdPbu9N7p5a13qzq/P97r17ffe500KC0m9/vpP5K31Ktb9b2nTn3POXVx5MgSCBDgbw0WDEGAgFgBAmIFCIgVIEBArAABsQIExAoQICBWgIBYAQJiBQgQECtAQKwAAbECBAiIFSAgVoCAWAECBMQKEBArQECsAAECYgUIiBUgIFaAAAGxAgTEChAQK0CAgFgBAmIFCIgVIEBArAABsQIExAoQICBWgIBYAQJiBQjwj0Qs8v0BAKHvLcx+AAAQs5+Ro6/8bX6axlrzd+PlQWY6icV+InMtBETjLtD/4RP0c6LuUbGfyAzRZFqeAihTzScEJEAGCkPysduTJEeHjAGoGmo6coYAID1iHCWQ54Bly+wMISC9HEpxBqqKqoqMo5QEhMgAgFwHHIeEpJfRMmYml0ACMADOUVNR1UZvCwBAkB45DjkeZdjA6CT9RASNIwHIzOcRPEG5txkDXUVVQ0AUAAyIIZIkzwXbIQGEdJoRK8Mt2yLHEThmLjEUQobIOeoqpiy5d5/17LbUrt3p3uOSc5hWzetna+csDy9sMkoizLbJdl/yyCkahnS0bDra4T7xTGJ3q3V8UDgOVVbwhtnqiqXhRU1GZQX3XHI9kvKlECsz9wwiBmMMunu9XXutLduTHcfcwWEZMrGqki9pNpcuMec36pqGaYs8caK5ZwxdVyYSAhAkASGoiKbBEIEraBiYStLuVmvT1mTrPrunXxgGlpXy+lnqOSvCC+YZZaXMsslz6TQiFhIoKt7zm6HP/Xd3zr6bIf7ft0y78j0Vg/3eAw/FfnLv4NYXUslkxjjRqFGjcIjNqdeuvrLy7W8unVarWpaUBDgJM8U5mCHW2e3esz7+418M7NtvJ5JSShq1NRIATYNVVfDL3l522TvLlraYmVt/8obQ0BEAnnk28duHRn730PDgoLRsMWrOCAA4ZyETz14ZftclZRdfVFpZwdNpKWWR/hNCKIzf/fbg1+/s87xsH0pL2Jdvnr720or+XvfXD8R+eu/xF3dZydSo/R4dylCI1c/Sr7i0/IrLKqZV87RF9HdiF7/x47VTbK4UhltfSP3+j7F0GiwLLQsSCYqEsbyMX/fpY9/47sCRdtdxGEDuL0Ms5rrYN+Cte2xk47PJ+pnaoiZDCMjRAyfwUQwDJcAv7x/65M3dP/z58a5uz3aQKNc4Zv7heRiLi2e2JB98aKSzWyxuMqurlNy8nmjNYlASZkc73U/f2n3LV3qe2pSMJ8gT/v4zAEaEjgMHD9sPrYtt3pYsK+FNjQYi5rw99C2sqo4bNyUfeyIVT4BlgWXB8IhbW62GTHb9jZ3f/P7xjk7XcfN/AgBcFwaOi8eejG96Ljl/nj53ju6Kv51z+qolVsZ14Ayf35Fe/+e4lDg6nvLgYed//zC8u9UCUCCfJJjnz3R1e+v/Eq+fpbU0GZ7IukQ43pvOUM002fCQ+PzXer/w1Z5jXR4AHyXTRM4SS6XpueeTz25PLpirz5mteQIkFrcrAMAYhEz28KOxa2/o+NPjCcfBk7YPwNqPWY9siCcSctWKkGkyKfL7r+r4zLPJjZtTjjv2gwcPu/c9OLR3n+W734o6ewjAjnXZ6zbEFjeb8xv1Mefs9JMbWDIF/ccJgE/OV2Z9A+IzX+zetDVlGIyKzSQRqBrr7fPe97GOb93VZzts0heLAHzzltQHru/Y8ERCV5FPsKYjA03D+x4Y+tANHS/ssk9IqXwPJJGA2+7sfe+1R4dGBFPxhN/L0IIPDdPQMADwyf2K0tsvrr6+/elNyZDBTnMdCyc3ZJm9Nmvv8L79w/6REaEq+d9iBBrHeFx84ubOR9aPvCxXku8/5H7mi13PPZ8KmUVGCREMFdc/Hr/xv7q7e8RLH0kE4H98NPblr/fZNil4ggv3Ky04ae4CAO/q9m7/Tl8sIbiCgUCagRj/J/3LaWZwhcSH/xR/eP2IbqLEvF0VINL3ftL/wP8NT8CqjDRW2P64Znbstm/6r+59hyxFRRrVnwiBAHQN9x92Pv+13vYOb4JhzGu/UJBCAOXHPx+49zfHGYOJqTWRicq7hKLrHf/T47F1jydUFQGnVOJSXp2sCofYeWeH5zfqXIH+Pm/T1tShI05mb+gf5ZRF6/+ceOMFJaUR7vocbU1lT25O/OgXxyl/LDOfkdWVfNXySMMsVVHx+KB47vnUvv1FfRe2cXPivgeHb7i2hjMQcnQlZpBIye/+pH/bC6liy7cEoDMXG8uWhEpLmWNT6wH7yWeSnlfkTrZs+OZdA8tfE152ZshxJExWN5XhEJ53dmTBXJ0rONDvPb4x2dnlFHZGCLj7l8cvuiCicKSxTerpSCx52dvLPvrBqkVNRkmJwhjYtjx6zL3jzr4f/Ow4Ud7E4MbNqbYD9sqzQuCNXpKCiYS4+1eDxzrdgomkkImXv6vyg++rnN+gh6Jc4eC51N7lrns09l93ZBa1vLnhP//14MVvKG1eYGTkUwmgK7h5a+rXvx0uZqvE3DO0z1xfu2ZNdEaVylUESYMxue2F1Le+1//w+hjJPFeMHTpiP/jwSEuzwRkKSSejFADIte8s/cjV1YuajNISBRAcm9oO2d/8Xt+P7hkCYJBVarPtb3sh1dMv6meq5NHpuRSSqsqPf6jy7u/MXrU8rHKWiIuREeG41FCn3f6lmdddVaWq+UMzPOIdaXeJxpYS5LBjn/WnDbHRPeBY+1WV7GtfmH7nbTOXLjaZgqmkiI0Iy5IzapVrr6565P65q84yAUQed491ikfWx2yPOAIQqAySKfnon+ODw6JgkfL++dzIut/OveqKispSJZmWsWERj0tdwX85L/LLH9R/6cZpkTAUGA324B+Gj3Y4yE7qloFh0Cevrf7h/9SfvSKicBaLidiIsB25oFH/ztfqrvq3ckWR468aE0n59KaEoiDg1CkPryJiIcKa1dFPf6wGGCSSMnPvIgAJsCypqfjBf6+qn6XluSm2Dbv2pokIs/t/dGzaviM1MJg/65zT1VdWvv/yKtelREJKkVWQpATHptiIWLzQ+PItM+pmKHkul+vR+icSiRHBFAQA5Hi0w93wRLyAVbK5yfjqrdPnzFLjcek6lGmGCIRHsYTkHK+/pvp9l1cYep6zxY50OJu2JCcxIWLNBSU3f6qWIcTjQozqCCQhnZZcwWuuqqqvU/OI6zi0Y3ca8TR13qkkiu9dW1FdpVp2Ec/IcWXDLLVlkVkw67L/uPC87CQzhFRKPrQuXtj+8qXmv11aoXDyvOKecjolX7ssdPWVlTw/koftHfbOvZbKAQE4wsGjdme3m0csQ4dr3lu5rCWUTElREAxGANcjVWUf+LfKhQvMQk/oqWeSji1PLLdEwuxjV1eHQ8wttqg5NjXUqauWhwrv2e5e17Il4OlILFy6JLS4yZBeNohG42VRkkAILc16Hl2kxGRKkE+3jiflkaN23qWZJqxZXXJGvZZ2CCZIAZASFAXXvL40GuF5N31Xrzjc4SgqIoLwYOdeOxbLk8/k7FnaP58TlRIK9cjcz7kundGgveUNJZqWvxrubnM6e70Tzr2cXac3z9cdp/jbnkclUaVlkYkFm9xkihz3Jehsp5TFmjlDqa5QhACcIHmBA86sVQuNjeeR9AgQEYBz6O11bVvmm8MIZkkpAWHC/AUpobqCL1lsjLeL6DjQ2eXZNiGCJ6m7xy2IJNLiJmPmdFUSZfVvGqemjrZPqoorloVMg+VxN5XykknBONKEWhUtnK+fgBq5EFbhEGVfOT19LIbAWP5M+P9LAGq+koiF15NMSs/Lb9w0eUOdTjSmRRXXhQiiJbx5gVH4pm3LzAIkCJJJWRjdra1ROBJQllVY1PcGIAJdR8ZYIaeF8AnARffwyslVV6Igg/RlmDWanKZdKBRybhoIDJCyf0UD5JnkJ10vMiyOQ55HiDiRtQuZDNnklxp5gjj9RGbpVUKaIDXZv1yKeFKiBMqEqIuOBUFGUEimROGcup6UMrvgFE1GSSQESZpcZ6hAkBvXDSAIUpNfZeoqAWKRTV86LQ63O1w5UeppJvkiNiJ27LIKzWBJVIlEGBESgqYVsSpdvcIVJ3OPEYQHfX2u54lCN4ghwKlAqlOOWATgSaqbqRn58XwcidHufVZGlTjB1DMG3f3e3jYrT1lVVZg2TVEVJCKN45x63dDzOIA796TbO13GsKgPl3mRc3Q8+fRzqVQ6t2bLbIgmjGVl/BSh1Sm4FBKWlPDp09S88gvbgT8+Gms9YIUMnMhT4Rxsm37/8FAyKfPoN3umsnCe7roEACqHuQ1qNJrHHdbd6/5pQ0wKUlgRZyhT+2BouLfNfmpTSo7lPmemgBY1mdVViphSsSkg1uSXQknRMHvrRSWFGYK7W+3fPDBsO6RqRRZDxjAcYn9+Jnnv/cMy3wGi2hp1YZPhSiACiThvrlFdpeY54LYNP/rF8W070uEI42yc6SEAJDB0HI6Ju+7uP3TYAuD+rzOGq84K6RqTRBIDYr0qt426hsvODEXC+SK268J3fjRw27f7XEklJTyXosQ5miaLhPGxJ5O3fKW7tz/fUVIVuPB10bIwB0ESwfOooU5bfV64MOR3tMP91Oc6t2xPRyPcNBnjmKG3pmI0yhIJ+dVv9v7qdyOuh+N5L8vL1FXLw5lCH0YBsV6d3JJwZov55jVRgDw5CxNJ+PIdfVdd177+iVgyJUMRFg5zxmDvQfuWr/Rc9r4jO3dbBWMiZ85Q37Sm1AyxzDolBUWj7OI3lNZUqQXc4s9ts9713sNfvr1nzwFL4RAOs3CYJVPyoXWxy685evu3B1w35+aNEevf31M+r1HHU2QZfPXmY/1VcAVVlPArL6t4anOiqzvfW/I8+N3/jazbEFuyyKyuUggglZQHjzhH2p0Jcsnl5ZdWzJtvOI4kzKYzEdGq5eG3v6X0rrsHCsYQj3Z4N3+l+4c/Pz5/rm6ajAj6B7ztOy3blkWTtxbMNd51SZmpM8uSAbFe1bAdufq8yFWXV37p9p7xGZhZa5FM0aYt6bxE4aI+25rV0fetLTcVsJyxwIjrQdjAq99bte3F9NbtyYJhZADs6DFx9FiyoJIiL8JIiPTh91ctbTEKwlDBUvgqAwJ4EgDho9dUv/kNJROk7eL4wqmia5B4TYvx2RumzZ6pOQ4x8Kn2CJZDi5uMGz5SU1urTSCjF/5EntZBAOLqKyvX/mu5I/6RVPXT1cdCQADbpdII+9ZX6i58XXTilPATQCyYZ3zxpukrzwqnC1YoJJAAjivfdlHJV26eXlPNC9IDJyO6iUvfVv7lm6eXRrj0CIJDQf4x7BZC2qZZM7W7v1P/4fdXmUam9GCSSeVi9T9FfvytWW98fdRx5YRl9RI8D/59bflP7qxfscx8KfSVZaXwqY/WfO+OWSURZjvy1Bt/ZarLuyiT10YFRcbkTeKulRIk5cXS8r+YS4VAgJQty0v51z4345yVkdvu7N2xywLwJnDSs0UKNVXKlWsrP3J1dd00NZmWRBNu1SQCSUqlaM3rwo319Xd8t/++/x0eieVKwXCCuho4d1Xok9fWvOnCEinBsotftRDkOCe50uJflFQwRNKbcos41c57Rv0zdNa8ID+1qLJSRXYSVyMUZosWGnmfqa0uUpaXLY8mcD3iDC7/17ILXxd5ZEP83vuH9h2wevo8181tGAkAqiqV2mr1nZeUvuOSskXzDc+DZErCieM/o5nN6TTNma1/+7aZH7iy8ue/Hnz08VhvvxeLi1F6EwBoGqupUprmht67tuLNa0pCUW5bkibS2QlKS/i8uer4aLdaW60ydiKrKAFKIkpzU17ajzqnXss0O2V6Bo4cWTL1PpCQwJC4jw4E/lk4yRpXeHMjx5Me3KMqqOtoOdR+zHl+Z/rgAad3wEFkYQPnNGpLms35Z+iVlYplScehl+SSZc5mAgRDZ5xD/4D34t50W5vd2eUlUpIxqqnS5jWqi5vM+tmqaTLLGssYwwmukTEUkiYyehOJqIQAmTB83tIuATHjfE4Rt6aUWJnLJgSGwDB3eFTmaA2UkkicyNRld1msmE8kJ3WoFY3WxWsaEoEQgAiqgoDguuTY5AkiyJ77MPkjpuQosSCTzqWgpiPn6BEJCZxAUYAk2A45LmVPyMEi+Yx53i8vvIUIiE70rcxpSoVZYZKyCdNIpyKxctyCUYbl/n3S0nEqlsZHvrPaJnUkyahpRBg7oIZGXfpcsjC+7CNP/P0kgEwCD2V/NKev5upGceIrxYJsQIQT5zLmp9zkD9RJqfyP62ONTSqNqTw4uY0pTvziJHmAE/DSvzf+a+7mop2hiT+Ak7hS9rL6MIH/QShPVed9NMlOIoAOmASvA8CmUyhE9irNU0MV+EygUkD7VCyxz9V1IafURrR/wb1DSCKY+akAn0GRK4XxLwDOVHDr7xArZCq6eyH9TcXrARYC1AEomPdXWD8UINox9g1FhjxjFTEPTzliMZCCUuuZ1w2s7K/zlgO8lHnGEqARsP+Pm0slqATiFArpZPcmMRAdiEow23+LuBUiEIGUIGX2OPmixSSZ0VeAYgAOMIanWkiHELx+clsR1PFCSyoFjp3doBMhZxiJjhsgIplIgO/cBUSEUAhVNaN/y0QCconkiMw0QdMy+qlMpUaLQQE5QzMEii9Hz7Kkbeckf1QVDIUBEaSkVJKEzD0CgIVM0MdEbUqnybHHnnTAGQ+FCYBSSfImZRBQ1zEUQtcVycRk/AFm6GCYuXRmSqUonQbOgQgYA9cFKYFz4JyVlGQ5l8etCCA/9XwsBMbA62RyGFh5ToYiEMJcvtyYNy87QEQiFk/+5XGSMqtGSEmeGzr7bL2xMTtYCECU3rPX2bcPEFlpafiCC9TSMpICEIDx1NatTlsb03VWXRVdsZKbBklCxrx0OvXUU3IkBqoCRIionbnEWNgMJIEAGXfjsdSTT5GVZqZpnv/PSnVNxh6gplltbfaLL2YnRQpjxQpjzhxgCIDAuTc4lHp6I2MYXrOGRSJwsqPiUVHsrq70U0+xqsroWy9BRT1JPIsr1v42e8cOAAYMZFcnr64JnfdP+qqVvLoaNZ1SSdHb6+zand661e3tYeEwGMZYmwRAoNYDhUE6dKoRCwC8PWzcCiwlcFb+vvdHVq8eu7Us69jVXda2bRiOgJQyHo+87W3Tbv08i0R8JaRu9/UfcxybkOmLFtV+4QssFM6+5Thdn/i4vXs3cW4sW1Z9883MDOV+7vhd3z/+9dtZeQV5HmpaybvXll58Sa7ZxMankhs2yHRaP/PMqhs/q9bU5N7qv+Pr6Y0bsbSUXJdHoxUf+nD4ta/NvZvctCn58B+0lauqbryJl5ZOZjyGf/ObxAMPmOecU33rF5Cd3C3pv/02+/ltgFz29JVc9u7yD35QX7iw8GNud3fyySeGf/ITt7MTTcP/7BSlQTIFpPuKi6VTnTbjpMndN04UJZJKwxx1zpxxn1NV85xzybIAgFKp0OrVtTfe5GcVALh9vfa2bSQJFa41NuZYBQD2wYN2aysaOiiK1jgPFdVfjhN940VK3SxKJEBKVllpzFsw1hnHsV54UcZjiKg2NvpZ5XZ2prdvJ84BERxHbajX6ur8/Uk+vdEbGAitWslCockMhTc0lHp2M+i6uXIVTuL0Kre/39qxg1xPppKVn7t12h13FGUVAKjTp5dd9u7Zv3vAPPtsyJ1NI4BVk9JM5BC+8sXWbKoF0hEmuhD8x6d5nj7nDKWyctwHOQ8vX84rKuTwkN7SUv0f/8krKvIas1/cITwXGEMzZLQs8VPVbW8XnZ2oKKhp+vz5WT9sFFp9ffTiS8i2UUq9qUmZNnbSvUjE089uBs55Rbk+f/64ee3tFd1dTNeBiIRQZtcrtWNf9Pr7rR07eG2tvrA57+cmgozHnNZWFolojY0wCWI5hw56He2UTIbOPqf8iitO+hWrtdU5eDB3E5MHvIJ4LZGEKSjiV6Z4EyO6QCYgd3Q6CQLkxplLeDSaf9s1zFGqagBZzedu1efOLczMSm/dImNxFgopM2ca8+aNvZNOp3fuINsmRGPuPKVuZmENYcnFFyce+aPb0WG0tLDwmKnzevvcva3guFhSajQ1+cnqHDroHm1nZWXgeaykxGhp8RPI6ep029rU2bOVmhoRj4OUgIiqygwjxwASQiaTWaeHobXjRa+7W50xQ/d1HgDEwABJiZznxc/TW7eJ4WHgPPKGNf4+u11dicc2oKLoC5r05oXMMAEgvWtn72f+U3R3YTiSPcDIAWUecA1IToXCo0yluZJIzrNIKcBS32sVZdqCBUVc1aqqkrVrlZkzjcWLi6wjPT12WxsqCgGojY3ct2bJVMp6/nkIhUAIvblZn1lX+HW9sTF8wQXDd9+tNjT4+ZHa8pz0XNQ17YwG7YxG/xLpHDqc4QQ5jlJebjQt9LPcOXBADA4iQO9NN5IQ4NiArOL666NvvCi3zFm7d/XdeJO00qgqoKgylZTxuHHJJbyszG9muj9ynXfgIHA2LiZjmhAJkyf5jBnKrFl5S2rs3l9a27fLkeHwhReWX3ut1tzc/9X/5x47NuY8ECCCeiahwsCeivT6KSUWSBQd6H/SA7muVl2jz51XzLxh2dq1mJEMijkcXlcXcI4IRnMz6mMn/Tnt7U5bG1MUMHS1sdH/lr+cPvIvF1rbt2szZvhPB3Ta2iidBlXV5i1An7LgDQ+ln32WGXpGd1AaGhTfF2U6be/ZA0TSdcXBg+S6ICWqqlpXN+aSE1g7djoH2kgQKDyjNYAQ5vIVzDT9W8XSt7+DEgnyrXSoaYnHHnPajwJnlEySZfsvxVy0qO7++5z9B2K//9/Yz+/pes971JYWOTyUYxUJQATQgM+AKUuunzpiMQW9LvCOjVOwkKG2aFHhOpgb0IkdiL3O4cO8rIxFI3rzIv+WymndS44DUipVlSdwX/R588o/fK0yfYbfPXeOHCEAFgqZS5cxbayjdlub13mMFBUBgHNj0SL/vs8bGbG2bkXDAEQ0TQyZkEppS5Yo06aPkc9Kp198AQ0DNT134hafOUObPXtcr+bOLbLuA1iHDzuHD4FmypFBa8eO6Jo1426TaIm5bJm5bFnFdR8Zuuuu4Z/dzcIhn8MK5IBSC9rsKTvm/ZV33nNJkBLJ6yI54NPcSQLnelPTOG9XFJF/pG2TEH5l0t65Ezgnz1PPaFSnj80fCWG3toLnghC8dprpd+ozSmluMsrKouef7+eH293tdR5DxtQZ05Xp08Y5WPsPkG0hYxmlzVy+gvkModvR7vX353LqSICMJ8wVKxV/411dTltbVjglyizZ6qzZqs/yncgNb2sFxpATi0ZHfnlvfP364vvBmpqaW26Z9j/fxHBkbMQQyAb1NQQGgTxVqnSQQGZOZ5TgHkGZGrOSJCRGouaZZ/qrBUZ+/6Db1TVeVugbfuABSo/Vl3rxhLV1KzdNcl3tjHE7Sq+vz9qzhzwBqqrNnetfZaz9+4cffGCcCMnGyR7OkcNexzECUmfXKxWVPmNj2Xv3gOsB52TbWsMctaHB9z1Kb9uGjp29PRBQClZWpi1ownHk6xB9feB3yRnTmpvztsPFibWvVfT2IucZJVYOD3df++GeGz9j79vnv99yKHnLW6IXvQkcJ3uxBOACP0NKZcp4NVVLIQKAB94hNk6Uk1JtaFDrxlxRMTIyct99aJq5+1gMD/d8/Prw6tf7RSx77x6vrw84Y4qpzZvvZ4994IDX0YGqiroeOvtszJ3aSWS37h35wV2h5SuMYnsFEYtZW7ZkH4wbiTD/Kux5BCBTKWRMDg0ZK1f49S1wHHtvq4gnsKQkE6oj11Hr63W/MkeUfv55MTzMwuHsZHseC4WMxS1j5CZKbd0S/+3vWN6JykKk97WSJFRV8FyKJ8qvvc7es3vottuHv/u96KWXRt90Uej81ynj5Rh94UJmGiQJEMkBXgV6I3E6hYiVKTRgHJ2E9HbhWCG7lABgLjtr3M65u8veujXd3BxZ/XpmGNJx+r/0xfTmzVU3fGqcorN/v0xbyJlSW2X4RELyPHvPHjkygoahlJVp9fW+xdSxDx50Dh5Kbd5szJ0LvOCZMxlVKWRK28k77pNFo6Vvfauzb5/o7Q294x3lV1w5jsqHDjn7WkH1BWRsS5kxQ50509d43Olo94cyybKUsjLdp2hIy4o99NDwD3+AuoFS+A/9xdIyjEZBStHVXf6x66tvuEEMD4dWvXbkl/fG7v7pyN0/jbzl4uk//IFaVT3usC/OQXrZg6KrCKcjIiCdKs57NmUUiIbQ6wQMjYUIWcg0mpv9go29cydJYb2w3e3u0upmHb/zzpH77w+9/vX+DbZMpawtW5AESFBmzRrn6rquvW8fETEirblZqan1xYjS9q5dqKmxB34XWf06bXZ9nkrk7D/gDQwAV1CRYmREep7fSwif90/msrMomWTl5eg7u5ikTDy2wW1vZ9FollhSomGYS5fykpKxO6HzmHf4MDONsaIOIdSmJj/5mGFUf/wTVR/6EHkCGGZDh4gkxNAv7on96leUSkXf857q//gPQOTl5RXXXFN2+eXpF1+0du9SqquVaMk4DaKrS6atbFclKLXESqT08NRKTUZgHLwdjARgrmLB83hDveajBUmZ+stfgEh0d6e3bUs+9vjQd+5k4bDR0uL3gr3eXufAASJgum6+Zql/iXR6epy2VlRV4Xnawma/PuR2dnrd3WCYXmdn/JFHKq/50DheCWHv3SMTCdQ05Nzevds51pHn/bBQCApiNdaePfHf/x41LWeuyHVZKKwvWjTOTTxy1DlyBLniN67mOeeOC/4gFkYXAMCLx8TgoBgeDp1zTs1nb/ZvdFgkEj733PC55+Zb38HBxF/+DFIA14GIPOANwENMWDRlyW9TFNKRAO6+8Q9MIKnVzVL8wbiOY/bhw6gb0hOD3/jG4J3fxkgEDUNtmOP3gu22fSIRz3hRxplLxqmUhw+5Bw6iwlk4rDc1+R0sa+cO0dPDDEPG4/F167ze3nHds6z0Cy9my8E0TQ70D//sZ2Jk5CQxliOHB772Ve9Yh18WQSF4ba3fFJHjOAcOgG37DSQahjZ37mQCz153t71nD4ZCbkdHfMN6KjzDviAmcfz733N270ZNByKQgAZoS0kKQjq1nkxBDMQwuAfGZyGrqnHWWX4Fy20/Knp7IRQCIplKAWMghDJjhj+DAACsXbvkyDAqijp7tr6oxb/JsnbsJCGkZesLFoRe8xr/RFq7d1E6BYyxaNTZsyfxlz/nRVHcI4fGymE1PbluXc9nb7L3txW9IhGLxR99tPsTn0xv3oy+4Hdmk2iuXOlX7WU6nXrmafLn37mutmBBaMUKmAyxenq9nh7UdRGL9X/iE13XXZt84glvYKD4/rFtX89nbxq55x7U9WzjEliIlHoJ3pQ+CHNK6gpVEO04+GlGcRxbezk3ly1Vfc6Tc+BgeutWVNWx4JrrKjU1kfPPJ1/GY+rpZ9xjx5AryrQac8VK1LWcAJZ+7jm3o4MAtPp6c8XysWlz3eTGZ7zuHjS0rNw/e5ax7CzUs0wXvX3JzZvBdf17NJlKKdXVoZWr9JbFSt0sFgmT43jdPc7+NmvbNvvQIbKsMdfK96gkvWWJvrAp15SMx5NPPEmWNda4EEpdnXnWWaidNFyN9t5We/eubF4oIg0Pg6Jo8+aZS5dp8+fzmTOYYZJjO21t1s6d1vbnRW8fRiLZMUSQCdCXyZJbBTNwKusKX3FiEQKqlH4YY99QUB9nIsmyyHX8iWxju/GxqLWQyaRfLmaGAVkjL2U6DaMbKASGpg6KWvgtZBwNE/ho6iQiOA7Z1tjJCIxz06QC+0G2DZ5LkoAIOc+m/3IGyEDXUVGKpuaR64KvcaYoYJj5AQApZSI5mXlmugF+7QORXBccB6Qk10VFAcZASum6mCnx1vWxXiHIYYhcJaJXkBRTx6op2hUiR9GJ5Pi2hJm3DAMN40TP9CACZBiO5he1ZhMEmF+qAOl7Wg1jrEiYiHxPuFdRVXGCylJ/6jDoev4WPUeRCbbuqKqQa3w0Db3gQwwjUWQv5/heVJTMU3XQ1wc+Qa9QBTYLZK4gG6eIXsqUPC2C4GU/RX3yB76yVzLd569JQZvodXyF+4ZANrAS0OolA5Y95+RUKrEnF/hZxH4LlAIMvdzadfhHLuuDv9ODOlKgniv5DAR5yh28RghMorkY5BWUvBvlUFBFOFXwQGui0LskaEBiqmuCp2JXSAiIwAywXgDraQaJ0+ehY3+/wxo48AbQXyt5DYD79zDTU3eMEQIoiBohCyrqpwjSYuQSnuJnkBKAS+RAcLjMVB7DgqfLAwQCUp0eCJydAAGxAgTEChAQK0CAgFgBAmIFCIgVIEBArAABsQIExAoQICBWgIBYAQJiBQgQECtAQKwAAbECBAiIFSAgVoCAWAECBMQKEBArQECsAAECYgUIiBUgIFaAAAGxAgTECnCa4P8D7C6mPvGqmuEAAAAASUVORK5CYII=';
+  let NAMES = {};
+  const nameFor = (login) => NAMES[login] || { id: login, name: login, found: false };
+  const status = (m) => { const e = document.getElementById('msg'); if (e) e.textContent = m; };
+  function inShift(hhmm, key) {
+    const sh = SHIFTS[key] || SHIFTS.all;
+    if (!hhmm) return key === 'all';
+    return sh.from <= sh.to ? hhmm >= sh.from && hhmm <= sh.to : hhmm >= sh.from || hhmm <= sh.to;
+  }
+  function forShift(res, key) {
+    return { ...res, shiftKey: key, shiftLabel: SHIFTS[key].label, jobs: res.jobs.filter((j) => inShift(j.created, key)) };
+  }
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  const fmt = (n) => Math.round(n).toLocaleString('en-US');
+
+  async function waitFor(fn, timeout = 8000, step = 200) {
+    const t0 = Date.now();
+    while (Date.now() - t0 < timeout) {
+      const v = fn();
+      if (v) return v;
+      await sleep(step);
+    }
+    return null;
+  }
+
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function aggregate(jobs) {
+    const by = {};
+    for (const j of jobs) {
+      if (!j.login) continue;
+      const a = (by[j.login] ||= { login: j.login, units: 0, jobs: [], totes: 0, pallets: 0, missing: 0 });
+      a.units += j.units; a.totes += j.totes; a.pallets += j.pallets; a.missing += j.missing; a.jobs.push(j);
+    }
+    return Object.values(by).map((a) => ({ ...a, ...nameFor(a.login) })).sort((x, y) => y.units - x.units);
+  }
+
+  const HEROES_CSS = `
+@page{size:A4;margin:0}*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Tahoma,'Segoe UI',Arial,sans-serif;color:#0B0B0F;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.num,.pq,.qty,.rk,.kv,.step span,.hv{font-family:Impact,'Arial Black',sans-serif;font-weight:400}
+.page{width:210mm;min-height:297mm;position:relative;display:flex;flex-direction:column;page-break-after:always;overflow:hidden}
+.page:last-child{page-break-after:auto}
+.hero{background:#F1E02E;padding:8mm 12mm 15mm;position:relative}
+.top{display:flex;justify-content:space-between;align-items:center}
+.logo{height:19mm;border-radius:2mm}
+.date{text-align:left;font-size:10pt;font-weight:bold;line-height:1.7}
+.pill{display:inline-block;background:#0B0B0F;color:#F1E02E;padding:1mm 3.5mm;border-radius:20mm;font-size:9pt}
+h1{font-size:30pt;margin-top:2mm}
+h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inline-block;transform:rotate(-1.5deg)}
+.sub{font-size:11pt;font-weight:bold;margin-top:2mm}
+.kpis{display:flex;gap:4mm;margin:-10mm 12mm 0;position:relative}
+.kpi{flex:1;background:#0B0B0F;color:#fff;border-radius:4mm;padding:3.5mm 5mm;display:flex;align-items:center;justify-content:space-between}
+.kpi .kl{font-size:9.5pt;font-weight:bold;color:#ddd}.kpi .kv{font-size:24pt;color:#F1E02E}
+.kpi.red{background:#DB3332}.kpi.red .kv{color:#fff}
+.podium{display:flex;align-items:flex-end;justify-content:center;gap:5mm;margin:12mm 14mm 0}
+.pod{flex:1;text-align:center}
+.medal{font-size:30pt;line-height:1}.pod1 .medal{font-size:40pt}
+.pt{font-size:9pt;font-weight:bold;color:#DB3332;margin-top:1.5mm}
+.pn{font-size:12.5pt;font-weight:bold;margin-top:1mm;white-space:nowrap}.pod1 .pn{font-size:14pt}
+.pid{font-size:8pt;color:#666}.pq{font-size:30pt;margin-top:1mm}.pod1 .pq{font-size:42pt;color:#DB3332}
+.pu{font-size:8.5pt;color:#666;font-weight:bold}
+.step{margin-top:2.5mm;background:#0B0B0F;border-radius:3mm 3mm 0 0;display:flex;align-items:center;justify-content:center}
+.step span{color:#F1E02E;font-size:22pt}
+.pod1 .step{height:26mm;background:#F1E02E;border:1.2mm solid #0B0B0F;border-bottom:0}.pod1 .step span{color:#0B0B0F;font-size:32pt}
+.pod2 .step{height:17mm}.pod3 .step{height:11mm}
+.base{height:2mm;background:#0B0B0F;margin:0 10mm}
+.sec{margin:6mm 12mm 3mm;display:flex;align-items:center;gap:3mm;font-size:13pt;font-weight:bold}
+.sec:after{content:'';flex:1;height:1mm;background:#F1E02E}
+.hls{display:flex;gap:4mm;margin:0 12mm}
+.hl1{flex:1;background:#F4F4F1;border-radius:4mm;padding:5mm;text-align:center;border-top:1.5mm solid #F1E02E}
+.hl1.star{border-top-color:#DB3332}.hk{font-size:9.5pt;font-weight:bold;color:#666}.hv{font-size:28pt;margin-top:1mm}.hn{font-size:9.5pt;font-weight:bold;margin-top:1mm}
+.cta{margin:auto 12mm 0;background:#0B0B0F;color:#fff;border-radius:4mm;padding:4mm 6mm;display:flex;align-items:center;gap:5mm}
+.cta .em{font-size:26pt}.t1{font-size:14pt;font-weight:bold;color:#F1E02E}.t2{font-size:9.5pt;margin-top:1mm;color:#eee}
+.foot{margin:2.5mm 12mm 4mm;font-size:7.5pt;color:#777;display:flex;justify-content:space-between}
+.hero2{background:#F1E02E;padding:6mm 12mm;display:flex;align-items:center;gap:6mm;margin-bottom:5mm}
+.h2t{font-size:22pt;font-weight:bold}.h2s{font-size:9.5pt;font-weight:bold;margin-top:1mm}
+.board{margin:0 12mm}
+.row{display:flex;align-items:center;gap:4mm;padding:2mm 4mm;border-radius:3mm;background:#F4F4F1;margin-bottom:1.8mm;page-break-inside:avoid}
+.row.first{background:#FFF9C9;border:.5mm solid #F1E02E}
+.rk{width:9mm;height:9mm;border-radius:50%;background:#0B0B0F;color:#F1E02E;display:flex;align-items:center;justify-content:center;font-size:14pt;flex:none}
+.row.first .rk{background:#DB3332;color:#fff}
+.who{width:100mm;flex:none}.nm{font-size:9.5pt;font-weight:bold;text-align:right;white-space:nowrap}
+.meta{font-size:7.5pt;color:#666;margin-top:.5mm}
+.chips{margin-top:1mm;display:flex;flex-wrap:wrap;gap:1.2mm}
+.chip{font-size:6.5pt;background:#fff;border:.3mm solid #ddd;border-radius:5mm;padding:.3mm 2mm;color:#333}
+.barcol{flex:1}.bar{height:5mm;background:#E4E4DF;border-radius:3mm;overflow:hidden}
+.fill{height:100%;background:linear-gradient(270deg,#F1E02E,#F7C600);border-radius:3mm}
+.row.first .fill{background:linear-gradient(270deg,#DB3332,#F0653B)}
+.share{font-size:7.5pt;color:#666;margin-top:1mm;font-weight:bold}
+.qty{width:24mm;text-align:left;font-size:21pt;flex:none}
+.printbar{position:fixed;top:10px;left:10px;z-index:9}
+.printbar button{background:#DB3332;color:#fff;border:0;border-radius:8px;padding:10px 16px;font:bold 14px Tahoma;cursor:pointer;margin-left:6px}
+@media print{.printbar{display:none}}
+`;
+  function heroesHtml(res) {
+    const people = aggregate(res.jobs).filter((p) => !EXTRA_NAMES[p.login.slice(0, 8).toUpperCase()]); // التيم ليدر مش في الترتيب
+    const T = people.reduce((a, p) => a + p.units, 0);
+    const JOBS = people.reduce((a, p) => a + p.jobs.length, 0);
+    const TOTES = people.reduce((a, p) => a + p.totes, 0);
+    const MISS = people.reduce((a, p) => a + p.missing, 0);
+    const top = people[0] ? people[0].units : 1;
+    const lastDone = res.jobs.map((j) => j.done).sort().pop() || '';
+    const mostJobs = [...people].sort((a, b) => b.jobs.length - a.jobs.length)[0];
+    const bigJob = [...res.jobs].sort((a, b) => b.units - a.units)[0];
+    const bigName = bigJob ? (people.find((p) => p.login === bigJob.login) || nameFor(bigJob.login)).name : '';
+    const clean = res.jobs.filter((j) => !j.missing).length;
+    const short = (n) => n.split(' ').slice(0, 2).join(' ');
+    const medals = ['🥇', '🥈', '🥉'], titles = ['بطل الوردية', 'المركز التاني', 'المركز التالت'];
+    const pod = (i) => {
+      const p = people[i]; if (!p) return '<div class="pod"></div>';
+      return `<div class="pod pod${i + 1}"><div class="medal">${medals[i]}</div><div class="pt">${titles[i]}</div>
+        <div class="pn" dir="ltr">${esc(short(p.name))}</div><div class="pid" dir="ltr">${esc(p.id)}</div>
+        <div class="pq" dir="ltr">${fmt(p.units)}</div><div class="pu">قطعة · ${p.jobs.length} جوبة · ${p.totes} توت</div>
+        <div class="step"><span dir="ltr">#${i + 1}</span></div></div>`;
+    };
+    const rows = people.map((p, i) => `
+      <div class="row ${i === 0 ? 'first' : ''}">
+        <div class="rk" dir="ltr">${i + 1}</div>
+        <div class="who"><div class="nm" dir="ltr">${esc(p.name)}</div>
+          <div class="meta"><span dir="ltr">${esc(p.id)}</span> · ${p.jobs.length} جوبة · ${p.totes} توت${p.missing ? ` · <b style="color:#DB3332">ميسينج ${p.missing}</b>` : ''}</div>
+          <div class="chips">${p.jobs.sort((a, b) => a.created.localeCompare(b.created)).map((j) => `<span class="chip" dir="ltr"><b>${fmt(j.units)}</b> · ${j.created}→${j.done}</span>`).join('')}</div></div>
+        <div class="barcol"><div class="bar"><div class="fill" style="width:${(p.units / top * 100).toFixed(1)}%"></div></div>
+          <div class="share">${(p.units / (T || 1) * 100).toFixed(0)}% من شغل الوردية</div></div>
+        <div class="qty" dir="ltr">${fmt(p.units)}</div>
+      </div>`).join('');
+    const unver = res.jobs.filter((j) => j.unverified).length;
+    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>Sortation Heroes ${esc(res.date)}</title><style>${HEROES_CSS}</style></head><body>
+<div class="printbar"><button onclick="print()">🖨️ اطبع / احفظ PDF</button></div>
+<div class="page">
+  <div class="hero"><div class="top"><img class="logo" src="${LOGO}">
+    <div class="date"><span class="pill">CAIID01 · ${esc(res.shiftLabel || 'Sortation')}</span><br><span dir="ltr">${esc(res.date)}</span></div></div>
+    <h1>أبطال <span class="hl">السورتيشن</span> 🔥</h1>
+    <div class="sub">مين كسّر الدنيا؟ دي نتيجة سحبة السورتيشن — آخر جوبة اتقفلت الساعة ${lastDone}</div></div>
+  <div class="kpis">
+    <div class="kpi red"><div class="kl">قطع اتسورتت</div><div class="kv">${fmt(T)}</div></div>
+    <div class="kpi"><div class="kl">جوبات اتقفلت</div><div class="kv">${JOBS}</div></div>
+    <div class="kpi"><div class="kl">توتس</div><div class="kv">${fmt(TOTES)}</div></div>
+    <div class="kpi"><div class="kl">أبطال على الخط</div><div class="kv">${people.length}</div></div>
+  </div>
+  <div class="podium">${pod(1)}${pod(0)}${pod(2)}</div><div class="base"></div>
+  <div class="sec">⚡ لقطات الوردية</div>
+  <div class="hls">
+    <div class="hl1"><div class="hk">أكتر واحد قفل جوبات</div><div class="hv">${mostJobs ? mostJobs.jobs.length : 0}</div><div class="hn" dir="ltr">${mostJobs ? esc(short(mostJobs.name)) : ''}</div></div>
+    <div class="hl1"><div class="hk">أكبر جوبة في الوردية</div><div class="hv">${bigJob ? fmt(bigJob.units) : 0}</div><div class="hn" dir="ltr">${esc(short(bigName))}</div></div>
+    <div class="hl1 star"><div class="hk">جوبات من غير ميسينج</div><div class="hv" dir="ltr">${clean}/${res.jobs.length}</div><div class="hn">${MISS ? 'ميسينج ' + MISS + ' قطعة' : 'صفر ميسينج 👌'}</div></div>
+  </div>
+  <div class="cta"><div class="em">🚀</div><div><div class="t1">كل قطعة بتتسورت صح = طلب بيوصل للعميل في دقايق</div>
+    <div class="t2">شكرًا لكل واحد في الفريق 💪 الوردية الجاية نكسر الرقم ده — مين هيطلع على المنصة؟</div></div></div>
+  <div class="foot"><span>صفحة 1 — الترتيب الكامل في الصفحة الجاية</span><span dir="ltr">Generated ${esc(res.at)}</span></div>
+</div>
+<div class="page">
+  <div class="hero2"><img src="${LOGO}" style="height:15mm;border-radius:2mm"><div><div class="h2t">🏆 الترتيب الكامل</div>
+    <div class="h2s">الأرقام محسوبة من تفاصيل Picking Container لكل جوبة${unver ? ` — ⚠ ${unver} جوبة متحسبتش من الكونتينر` : ''}</div></div></div>
+  <div class="board">${rows}</div>
+  <div class="foot" style="margin-top:auto"><span>المصدر: Minutes Central (Sorting · Picking Container) + شيت CAIID01 - Attendance</span><span dir="ltr">Generated ${esc(res.at)}</span></div>
+</div></body></html>`;
+  }
+
+  function heroesHtml(res) {
+    const people = aggregate(res.jobs).filter((p) => !EXTRA_NAMES[p.login.slice(0, 8).toUpperCase()]); // التيم ليدر مش في الترتيب
+    const T = people.reduce((a, p) => a + p.units, 0);
+    const JOBS = people.reduce((a, p) => a + p.jobs.length, 0);
+    const TOTES = people.reduce((a, p) => a + p.totes, 0);
+    const MISS = people.reduce((a, p) => a + p.missing, 0);
+    const top = people[0] ? people[0].units : 1;
+    const lastDone = res.jobs.map((j) => j.done).sort().pop() || '';
+    const mostJobs = [...people].sort((a, b) => b.jobs.length - a.jobs.length)[0];
+    const bigJob = [...res.jobs].sort((a, b) => b.units - a.units)[0];
+    const bigName = bigJob ? (people.find((p) => p.login === bigJob.login) || nameFor(bigJob.login)).name : '';
+    const clean = res.jobs.filter((j) => !j.missing).length;
+    const short = (n) => n.split(' ').slice(0, 2).join(' ');
+    const medals = ['🥇', '🥈', '🥉'], titles = ['بطل الوردية', 'المركز التاني', 'المركز التالت'];
+    const pod = (i) => {
+      const p = people[i]; if (!p) return '<div class="pod"></div>';
+      return `<div class="pod pod${i + 1}"><div class="medal">${medals[i]}</div><div class="pt">${titles[i]}</div>
+        <div class="pn" dir="ltr">${esc(short(p.name))}</div><div class="pid" dir="ltr">${esc(p.id)}</div>
+        <div class="pq" dir="ltr">${fmt(p.units)}</div><div class="pu">قطعة · ${p.jobs.length} جوبة · ${p.totes} توت</div>
+        <div class="step"><span dir="ltr">#${i + 1}</span></div></div>`;
+    };
+    const rows = people.map((p, i) => `
+      <div class="row ${i === 0 ? 'first' : ''}">
+        <div class="rk" dir="ltr">${i + 1}</div>
+        <div class="who"><div class="nm" dir="ltr">${esc(p.name)}</div>
+          <div class="meta"><span dir="ltr">${esc(p.id)}</span> · ${p.jobs.length} جوبة · ${p.totes} توت${p.missing ? ` · <b style="color:#DB3332">ميسينج ${p.missing}</b>` : ''}</div>
+          <div class="chips">${p.jobs.sort((a, b) => a.created.localeCompare(b.created)).map((j) => `<span class="chip" dir="ltr"><b>${fmt(j.units)}</b> · ${j.created}→${j.done}</span>`).join('')}</div></div>
+        <div class="barcol"><div class="bar"><div class="fill" style="width:${(p.units / top * 100).toFixed(1)}%"></div></div>
+          <div class="share">${(p.units / (T || 1) * 100).toFixed(0)}% من شغل الوردية</div></div>
+        <div class="qty" dir="ltr">${fmt(p.units)}</div>
+      </div>`).join('');
+    const unver = res.jobs.filter((j) => j.unverified).length;
+    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>Sortation Heroes ${esc(res.date)}</title><style>${HEROES_CSS}</style></head><body>
+<div class="printbar"><button onclick="print()">🖨️ اطبع / احفظ PDF</button></div>
+<div class="page">
+  <div class="hero"><div class="top"><img class="logo" src="${LOGO}">
+    <div class="date"><span class="pill">CAIID01 · ${esc(res.shiftLabel || 'Sortation')}</span><br><span dir="ltr">${esc(res.date)}</span></div></div>
+    <h1>أبطال <span class="hl">السورتيشن</span> 🔥</h1>
+    <div class="sub">مين كسّر الدنيا؟ دي نتيجة سحبة السورتيشن — آخر جوبة اتقفلت الساعة ${lastDone}</div></div>
+  <div class="kpis">
+    <div class="kpi red"><div class="kl">قطع اتسورتت</div><div class="kv">${fmt(T)}</div></div>
+    <div class="kpi"><div class="kl">جوبات اتقفلت</div><div class="kv">${JOBS}</div></div>
+    <div class="kpi"><div class="kl">توتس</div><div class="kv">${fmt(TOTES)}</div></div>
+    <div class="kpi"><div class="kl">أبطال على الخط</div><div class="kv">${people.length}</div></div>
+  </div>
+  <div class="podium">${pod(1)}${pod(0)}${pod(2)}</div><div class="base"></div>
+  <div class="sec">⚡ لقطات الوردية</div>
+  <div class="hls">
+    <div class="hl1"><div class="hk">أكتر واحد قفل جوبات</div><div class="hv">${mostJobs ? mostJobs.jobs.length : 0}</div><div class="hn" dir="ltr">${mostJobs ? esc(short(mostJobs.name)) : ''}</div></div>
+    <div class="hl1"><div class="hk">أكبر جوبة في الوردية</div><div class="hv">${bigJob ? fmt(bigJob.units) : 0}</div><div class="hn" dir="ltr">${esc(short(bigName))}</div></div>
+    <div class="hl1 star"><div class="hk">جوبات من غير ميسينج</div><div class="hv" dir="ltr">${clean}/${res.jobs.length}</div><div class="hn">${MISS ? 'ميسينج ' + MISS + ' قطعة' : 'صفر ميسينج 👌'}</div></div>
+  </div>
+  <div class="cta"><div class="em">🚀</div><div><div class="t1">كل قطعة بتتسورت صح = طلب بيوصل للعميل في دقايق</div>
+    <div class="t2">شكرًا لكل واحد في الفريق 💪 الوردية الجاية نكسر الرقم ده — مين هيطلع على المنصة؟</div></div></div>
+  <div class="foot"><span>صفحة 1 — الترتيب الكامل في الصفحة الجاية</span><span dir="ltr">Generated ${esc(res.at)}</span></div>
+</div>
+<div class="page">
+  <div class="hero2"><img src="${LOGO}" style="height:15mm;border-radius:2mm"><div><div class="h2t">🏆 الترتيب الكامل</div>
+    <div class="h2s">الأرقام محسوبة من تفاصيل Picking Container لكل جوبة${unver ? ` — ⚠ ${unver} جوبة متحسبتش من الكونتينر` : ''}</div></div></div>
+  <div class="board">${rows}</div>
+  <div class="foot" style="margin-top:auto"><span>المصدر: Minutes Central (Sorting · Picking Container) + شيت CAIID01 - Attendance</span><span dir="ltr">Generated ${esc(res.at)}</span></div>
+</div></body></html>`;
+  }
+
+  function csvOf(res) {
+    const head = ['Sorting ID', 'Sorter login', 'Sorter ID', 'Sorter name', 'Created', 'Completed', 'Units (container)', 'Shown Total Qty', 'Missing', 'Dest totes', 'Dest pallets'];
+    const lines = [head.join(',')];
+    for (const j of res.jobs) {
+      const n = nameFor(j.login);
+      lines.push([j.id, j.login, n.id, `"${n.name}"`, j.created, j.done, j.units, j.shown, j.missing, j.totes, j.pallets].join(','));
+    }
+    return '﻿' + lines.join('\n');
+  }
+
+  function download(name, text) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    a.download = name; a.click();
+  }
+
+  function openHtml(html) {
+    const w = window.open('', '_blank');
+    if (!w) { status('المتصفح منع النافذة — اسمح بالـ Pop-ups للموقع'); return; }
+    w.document.open(); w.document.write(html); w.document.close();
+  }
+
+  async function pageToCanvas(doc, el, scale) {
+    const w = 794, h = Math.ceil(el.getBoundingClientRect().height);
+    const ser = new XMLSerializer();
+    const styles = [...doc.querySelectorAll('style')].map((x) => ser.serializeToString(x)).join('');
+    const bs = doc.defaultView.getComputedStyle(doc.body);
+    const dir = doc.documentElement.getAttribute('dir') || 'ltr';
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject x="0" y="0" width="${w}" height="${h}">` +
+      `<div xmlns="http://www.w3.org/1999/xhtml" dir="${dir}" style="width:${w}px;height:${h}px;margin:0;background:#fff;font-family:${bs.fontFamily.replace(/"/g, "'")};color:${bs.color};font-size:${bs.fontSize};line-height:${bs.lineHeight}">` +
+      styles + ser.serializeToString(el) + '</div></foreignObject></svg>';
+    const img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    await img.decode();
+    await sleep(100);
+    const c = document.createElement('canvas');
+    c.width = w * scale; c.height = h * scale;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.scale(scale, scale);
+    ctx.drawImage(img, 0, 0, w, h);
+    return c;
+  }
+
+  async function renderPages(html) {
+    const fr = document.createElement('iframe');
+    fr.style.cssText = 'position:fixed;left:-12000px;top:0;width:794px;height:1123px;border:0';
+    document.body.appendChild(fr);
+    const doc = fr.contentDocument;
+    doc.open(); doc.write(html); doc.close();
+    await waitFor(() => doc.readyState === 'complete', 10000);
+    try { await doc.fonts.ready; } catch (e) {}
+    await sleep(400);
+    doc.querySelectorAll('.printbar').forEach((e) => e.remove());
+    let pages = [...doc.querySelectorAll('.page')];
+    if (!pages.length) pages = [doc.body];
+    const canvases = [];
+    for (let i = 0; i < pages.length; i++) {
+      status(`بعمل الـ PDF... صفحة ${i + 1} من ${pages.length}`);
+      canvases.push(await pageToCanvas(doc, pages[i], 2));
+    }
+    fr.remove();
+    return canvases;
+  }
+
+  async function downloadPdf(html, filename) {
+    const JsPDF = (window.jspdf && window.jspdf.jsPDF) || (typeof jspdf !== 'undefined' && jspdf.jsPDF);
+    if (!JsPDF) { status('مكتبة الـ PDF ما اتحمّلتش — هفتح التقرير وتحفظه بالطباعة'); openHtml(html); return; }
+    status('بعمل الـ PDF...');
+    try {
+      const canvases = await renderPages(html);
+      const pdf = new JsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+      let first = true;
+      for (const canvas of canvases) {
+        const pxPerMm = canvas.width / 210, sliceH = Math.floor(297 * pxPerMm);
+        for (let y = 0; y < canvas.height; y += sliceH) {
+          const h = Math.min(sliceH, canvas.height - y);
+          if (y > 0 && h < 15 * pxPerMm) break;
+          const part = document.createElement('canvas');
+          part.width = canvas.width; part.height = h;
+          part.getContext('2d').drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
+          if (!first) pdf.addPage();
+          first = false;
+          pdf.addImage(part.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, 210, h / pxPerMm, undefined, 'FAST');
+        }
+      }
+      pdf.save(filename);
+      status(`نزل ✔ ${filename}`);
+    } catch (e) {
+      console.error(e);
+      status('مقدرتش أعمل PDF (' + e.message + ') — هفتح التقرير وتحفظه بالطباعة');
+      openHtml(html);
+    }
+  }
+
+  const fileDate = (d) => (d || new Date().toDateString()).replace(/\s+/g, '-');
+
+  function stagingHtml(totes, label, fileName) {
+    const by = {};
+    for (const t of totes) {
+      const a = (by[t.login] ||= { login: t.login, totes: 0, qty: 0, ds: new Set(), first: t.at, last: t.at });
+      a.totes++; a.qty += t.qty; a.ds.add(t.ds);
+      if (t.at < a.first) a.first = t.at; if (t.at > a.last) a.last = t.at;
+    }
+    const people = Object.values(by).map((a) => ({ ...a, ...nameFor(a.login) })).sort((x, y) => y.totes - x.totes || y.qty - x.qty);
+    const crew = people.filter((p) => !EXTRA_NAMES[p.login.slice(0, 8).toUpperCase()]);
+    const TT = totes.length, TQ = totes.reduce((a, t) => a + t.qty, 0), DS = new Set(totes.map((t) => t.ds)).size;
+    const top = crew[0] ? crew[0].totes : 1;
+    const hours = {};
+    for (const t of totes) { const h = t.hm.slice(0, 2); if (h) hours[h] = (hours[h] || 0) + 1; }
+    const peak = Object.entries(hours).sort((a, b) => b[1] - a[1])[0] || ['--', 0];
+    const mostDs = [...crew].sort((a, b) => b.ds.size - a.ds.size)[0];
+    const mostQty = [...crew].sort((a, b) => b.qty - a.qty)[0];
+    const date = (totes.map((t) => t.at).sort().pop() || '').slice(0, 10);
+    const short = (n) => n.split(' ').slice(0, 2).join(' ');
+    const medals = ['🥇', '🥈', '🥉'], titles = ['بطل الاستيدج', 'المركز التاني', 'المركز التالت'];
+    const pod = (i) => {
+      const p = crew[i]; if (!p) return '<div class="pod"></div>';
+      return `<div class="pod pod${i + 1}"><div class="medal">${medals[i]}</div><div class="pt">${titles[i]}</div>
+        <div class="pn" dir="ltr">${esc(short(p.name))}</div><div class="pid" dir="ltr">${esc(p.id)}</div>
+        <div class="pq" dir="ltr">${fmt(p.totes)}</div><div class="pu">توت · ${fmt(p.qty)} قطعة · ${p.ds.size} DS</div>
+        <div class="step"><span dir="ltr">#${i + 1}</span></div></div>`;
+    };
+    const rows = crew.map((p, i) => `
+      <div class="row ${i === 0 ? 'first' : ''}">
+        <div class="rk" dir="ltr">${i + 1}</div>
+        <div class="who"><div class="nm" dir="ltr">${esc(p.name)}</div>
+          <div class="meta"><span dir="ltr">${esc(p.id)}</span> · ${fmt(p.qty)} قطعة · ${p.ds.size} دارك ستور · من <span dir="ltr">${p.first.slice(11, 16)}</span> لـ <span dir="ltr">${p.last.slice(11, 16)}</span></div></div>
+        <div class="barcol"><div class="bar"><div class="fill" style="width:${(p.totes / top * 100).toFixed(1)}%"></div></div>
+          <div class="share">${(p.totes / (TT || 1) * 100).toFixed(0)}% من توتس الوردية</div></div>
+        <div class="qty" dir="ltr">${fmt(p.totes)}</div>
+      </div>`).join('');
+    const maxH = Math.max(1, ...Object.values(hours));
+    const hourBars = Object.keys(hours).sort((a, b) => ((+a + 12) % 24) - ((+b + 12) % 24)).map((h) =>
+      `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%">
+        <div style="font-size:8pt;font-weight:bold">${hours[h]}</div>
+        <div style="width:60%;height:${(hours[h] / maxH * 100).toFixed(0)}%;background:${h === peak[0] ? '#DB3332' : '#0B0B0F'};border-radius:2mm 2mm 0 0"></div>
+        <div style="font-size:7.5pt;color:#666;margin-top:1mm" dir="ltr">${h}:00</div></div>`).join('');
+    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>Staging Heroes ${esc(date)}</title><style>${HEROES_CSS}
+.who{width:110mm}</style></head><body>
+<div class="printbar"><button onclick="print()">🖨️ اطبع / احفظ PDF</button></div>
+<div class="page">
+  <div class="hero"><div class="top"><img class="logo" src="${LOGO}">
+    <div class="date"><span class="pill">CAIID01 · ${esc(label)}</span><br><span dir="ltr">${esc(date)}</span></div></div>
+    <h1>أبطال <span class="hl">الاستيدج</span> 💪</h1>
+    <div class="sub">مين شال الوردية على كتافه؟ عدد التوتس اللي كل واحد عملها استيدج</div></div>
+  <div class="kpis">
+    <div class="kpi red"><div class="kl">توتس اتعملت استيدج</div><div class="kv">${fmt(TT)}</div></div>
+    <div class="kpi"><div class="kl">قطع</div><div class="kv">${fmt(TQ)}</div></div>
+    <div class="kpi"><div class="kl">دارك ستورز</div><div class="kv">${DS}</div></div>
+    <div class="kpi"><div class="kl">أبطال على الخط</div><div class="kv">${crew.length}</div></div>
+  </div>
+  <div class="podium">${pod(1)}${pod(0)}${pod(2)}</div><div class="base"></div>
+  <div class="sec">⚡ لقطات الوردية</div>
+  <div class="hls">
+    <div class="hl1"><div class="hk">أكتر واحد في القطع</div><div class="hv" dir="ltr">${mostQty ? fmt(mostQty.qty) : 0}</div><div class="hn" dir="ltr">${mostQty ? esc(short(mostQty.name)) : ''}</div></div>
+    <div class="hl1"><div class="hk">غطّى أكتر دارك ستورز</div><div class="hv">${mostDs ? mostDs.ds.size : 0}</div><div class="hn" dir="ltr">${mostDs ? esc(short(mostDs.name)) : ''}</div></div>
+    <div class="hl1 star"><div class="hk">ساعة الذروة</div><div class="hv" dir="ltr">${peak[0]}:00</div><div class="hn">${peak[1]} توت في ساعة واحدة 🔥</div></div>
+  </div>
+  <div class="sec">⏱️ التوتس بالساعة</div>
+  <div style="display:flex;gap:2mm;height:30mm;margin:0 12mm;border-bottom:.6mm solid #0B0B0F;align-items:flex-end">${hourBars}</div>
+  <div class="cta"><div class="em">🚀</div><div><div class="t1">كل توت في مكانه الصح = طلب بيخرج في معاده</div>
+    <div class="t2">شكرًا لكل واحد في الاستيدج 💪 الوردية الجاية نكسر الرقم ده — مين هيطلع على المنصة؟</div></div></div>
+  <div class="foot"><span>صفحة 1 — الترتيب الكامل في الصفحة الجاية</span><span dir="ltr">${esc(fileName)}</span></div>
+</div>
+<div class="page">
+  <div class="hero2"><img src="${LOGO}" style="height:15mm;border-radius:2mm"><div><div class="h2t">🏆 ترتيب الاستيدج</div>
+    <div class="h2s">مترتب بعدد التوتس — من ملف Export بتاع صفحة Staging (التوتس اللي في الاستيدج وقت السحبة)</div></div></div>
+  <div class="board">${rows}</div>
+  <div class="foot" style="margin-top:auto"><span>المصدر: Minutes Central (Outbound › Staging · Export) + شيت CAIID01 - Attendance</span><span dir="ltr">Generated ${esc(new Date().toLocaleString('en-GB'))}</span></div>
+</div></body></html>`;
+  }
+
+  function managerHtml(st, so) {
+    const card = (k, v, d, hero) => `<div class="c ${hero ? 'hero' : ''}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
+    const soT = so ? so.jobs.reduce((a, j) => a + j.units, 0) : null;
+    const soTotes = so ? so.jobs.reduce((a, j) => a + j.totes, 0) : null;
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>CAIID01 Shift Summary ${esc(st.date)}</title><style>
+@page{size:A4;margin:16mm 15mm}*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',Arial,sans-serif;color:#16161A;font-size:10pt;-webkit-print-color-adjust:exact;print-color-adjust:exact;margin:0}
+@media print{.page{padding:0!important;min-height:0!important}}
+.head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2.5px solid #16161A;padding-bottom:5mm}
+.head img{height:17mm;border-radius:2mm}h1{font-size:22pt;font-weight:800}
+.s{color:#6E6E76;margin-top:1mm}.meta{margin-top:3mm;font-size:9pt;color:#6E6E76}.meta b{color:#16161A}
+h2{font-size:13pt;font-weight:700;margin:11mm 0 4mm;border-right:none;border-left:4px solid #F1E02E;padding-left:3mm}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:4mm}
+.c{border:1px solid #E2E2DE;border-radius:2mm;padding:6mm 7mm}
+.k{font-size:8pt;color:#6E6E76;text-transform:uppercase;letter-spacing:.4px;font-weight:600}
+.v{font-size:30pt;font-weight:800;margin-top:1.5mm}.d{font-size:8.5pt;color:#6E6E76;margin-top:.5mm}
+.hero{background:#16161A;color:#fff;border:none}.hero .k,.hero .d{color:#bbb}.hero .v{color:#F1E02E}
+.note{margin-top:10mm;background:#F3F3F1;border-radius:2mm;padding:4mm 5mm;font-size:8.8pt;line-height:1.5}
+.printbar{position:fixed;top:10px;right:10px}.printbar button{background:#16161A;color:#F1E02E;border:0;border-radius:8px;padding:10px 16px;font:bold 14px Arial;cursor:pointer}
+@media print{.printbar{display:none}}
+</style></head><body>
+<div class="printbar"><button onclick="print()">Print / Save PDF</button></div>
+<div class="page" style="width:210mm;min-height:297mm;padding:16mm 15mm;background:#fff">
+<div class="head"><div><h1>Outbound Shift Summary</h1><div class="s">CAIID01 Ambient · ${esc(st.date)}</div>
+<div class="meta">Prepared by <b>${esc(MANAGER_NAME)}</b>, Team Lead</div></div><img src="${LOGO}"></div>
+<h2>Staging</h2><div class="g">${card('Totes', st.relTotes, `staged · pending release · ${st.relDs} DS`, true)}${card('Quantity', st.relQty, 'units')}</div>
+<h2>Pending staging</h2><div class="g">${card('Totes', st.penTotes, `in dropzone · ${st.penDs} DS`, true)}${card('Quantity', st.penQty, 'units')}</div>
+<h2>Sortation</h2><div class="g">${so ? card('Totes', fmt(soTotes), `destination totes · ${so.jobs.length} jobs`, true) + card('Quantity', fmt(soT), 'units sorted') : card('Totes', '—', 'run the Sorting scan first', true) + card('Quantity', '—', '')}</div>
+<div class="note">Figures from Minutes Central (Outbound › Staging and Sorting). Staging read at ${esc(st.at)}${so ? `; sortation scanned at ${esc(so.at)} (${esc(so.date)}), units counted from each job's Picking Container; shift filter: ${esc(so.shiftKey)}` : ''}.</div>
+</div></body></html>`;
+  }
+
+  function parseCsv(t) {
+    const rows = [];
+    for (const line of t.split(/\r?\n/)) {
+      const cells = [];
+      let cur = '', q = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (q) { if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+        else if (ch === '"') q = true; else if (ch === ',') { cells.push(cur); cur = ''; } else cur += ch;
+      }
+      cells.push(cur);
+      rows.push(cells);
+    }
+    return rows;
+  }
+
+  /* ===================== الموقع ===================== */
+  const CFG = window.DASH_CONFIG || {};
+  const LS = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } };
+  let DATA = null;
+  const $ = (id) => document.getElementById(id);
+
+  function showLogin(err) {
+    $('app').innerHTML = `<div class="login"><img src="${LOGO}"><h1>داش بورد CAIID01</h1>
+      <p>حط المفتاح السري علشان تشوف الأرقام</p>
+      <input id="api" placeholder="رابط Apps Script (Web app URL)" value="${esc(LS('dash_api') || CFG.API_URL || '')}">
+      <input id="key" type="password" placeholder="المفتاح السري" value="">
+      <button id="go">دخول</button><div class="err">${esc(err || '')}</div></div>`;
+    $('go').onclick = () => { LS('dash_api', $('api').value.trim()); LS('dash_key', $('key').value.trim()); load(); };
+  }
+
+  async function load() {
+    const api = LS('dash_api') || CFG.API_URL, key = LS('dash_key');
+    if (!api || !key) return showLogin();
+    $('app').innerHTML = '<div class="loading">بحمّل الأرقام...</div>';
+    try {
+      const r = await fetch(`${api}?key=${encodeURIComponent(key)}&t=${Date.now()}`);
+      const j = await r.json();
+      if (j && j.ok === false) { LS('dash_key', null); return showLogin(j.error === 'bad key' ? 'المفتاح غلط' : j.error); }
+      DATA = j;
+      NAMES = {};
+      for (const k of Object.keys(EXTRA_NAMES)) delete EXTRA_NAMES[k];
+      for (const jb of (DATA.sort && DATA.sort.jobs) || []) { NAMES[jb.login] = { id: jb.pid, name: jb.name, found: true }; if (jb.lead) EXTRA_NAMES[jb.login.slice(0, 8).toUpperCase()] = jb.name; }
+      for (const t of (DATA.stageTotes && DATA.stageTotes.rows) || []) { NAMES[t[0]] = { id: t[2], name: t[1], found: true }; if (t[7]) EXTRA_NAMES[t[0].slice(0, 8).toUpperCase()] = t[1]; }
+      render();
+    } catch (e) { showLogin('مقدرتش أوصل للداتا: ' + e.message); }
+  }
+
+  function render() {
+    const key = LS('dash_shift') || 'night';
+    const so = DATA.sort || null, st = DATA.stage || null;
+    const sf = so && so.jobs ? forShift(so, key) : null;
+    const stAll = ((DATA.stageTotes && DATA.stageTotes.rows) || []).map(([login, name, pid, qty, ds, at, loc]) => ({ login, qty, ds, at, loc, hm: (at || '').slice(11, 16) }));
+    const stT = stAll.filter((t) => inShift(t.hm, key));
+    const sp = sf ? aggregate(sf.jobs).filter((p) => !EXTRA_NAMES[p.login.slice(0, 8).toUpperCase()]) : [];
+    const sU = sp.reduce((a, p) => a + p.units, 0), sTo = sp.reduce((a, p) => a + p.totes, 0);
+    const byS = {};
+    for (const t of stT) { const a = (byS[t.login] ||= { login: t.login, totes: 0, qty: 0, ds: new Set() }); a.totes++; a.qty += t.qty; a.ds.add(t.ds); }
+    const gp = Object.values(byS).map((a) => ({ ...a, ...nameFor(a.login) })).sort((x, y) => y.totes - x.totes);
+    const bar = (v, mx) => `<div class="bar"><i style="width:${(v / (mx || 1) * 100).toFixed(1)}%"></i></div>`;
+    const empty = '<tr><td colspan="6" class="empty">مفيش داتا للوردية دي</td></tr>';
+    const sRows = sp.map((p, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(p.name)}</b><div class="id">${esc(p.id)}</div></td><td class="n">${p.jobs.length}</td><td class="n">${fmt(p.totes)}</td><td class="n big">${fmt(p.units)}</td><td>${bar(p.units, sp[0] && sp[0].units)}</td></tr>`).join('') || empty;
+    const gRows = gp.filter((p) => !EXTRA_NAMES[p.login.slice(0, 8).toUpperCase()]).map((p, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(p.name)}</b><div class="id">${esc(p.id)}</div></td><td class="n big">${fmt(p.totes)}</td><td class="n">${fmt(p.qty)}</td><td class="n">${p.ds.size}</td><td>${bar(p.totes, gp[0] && gp[0].totes)}</td></tr>`).join('') || empty;
+    const kpi = (k, v, d, cls = '') => `<div class="kpi ${cls}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
+    $('app').innerHTML = `
+      <header><img src="${LOGO}"><div><h1>داش بورد CAIID01</h1><div class="sub">آخر تحديث: ${esc(DATA.updatedAt || '—')}${so ? ' · سورتيشن ' + esc(so.date || '') : ''}</div></div>
+        <div class="ctl">
+          <select id="sh">${Object.entries(SHIFTS).map(([k, v]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
+          <button class="y" id="ref">🔄 حدّث</button>
+          <button class="g" id="out" title="خروج">خروج</button>
+        </div></header>
+      <main>
+        <div class="kpis">
+          ${kpi('Staging — توتس', st ? st.relTotes : '—', st ? `${st.relQty} قطعة · ${st.relDs} DS` : 'مفيش داتا', 'dark')}
+          ${kpi('Pending Staging — توتس', st ? st.penTotes : '—', st ? `${st.penQty} قطعة · ${st.penDs} DS` : 'مفيش داتا')}
+          ${kpi('Sortation — قطع', sf ? fmt(sU) : '—', sf ? `${fmt(sTo)} توت · ${sf.jobs.length} جوبة` : 'مفيش داتا', 'dark')}
+          ${kpi('Staging — توتس الوردية', fmt(stT.length), `${fmt(stT.reduce((a, t) => a + t.qty, 0))} قطعة · ${gp.length} شخص`)}
+        </div>
+        <div class="pdfs"><b>⬇️ PDF:</b>
+          <button id="p1">🏆 أبطال السورتيشن</button>
+          <button id="p2">📦 أبطال الاستيدج</button>
+          <button id="p3">📊 ملخص المدير</button>
+          <button class="g" id="p4">CSV الجوبات</button>
+          <span class="msg" id="msg"></span>
+        </div>
+        <div class="cols">
+          <div class="card"><h2>🏆 إنتاجية السورتيشن <span>${sf ? esc(sf.date || '') + ' · ' + esc(sf.shiftLabel) : ''}</span></h2>
+            <table><tr><th class="n">#</th><th>السورتر</th><th class="n">جوبات</th><th class="n">توتس</th><th class="n">قطع</th><th></th></tr>${sRows}</table></div>
+          <div class="card"><h2>📦 إنتاجية الاستيدج <span>${esc(SHIFTS[key].label)} · Export ${esc((DATA.stageTotes || {}).at || '—')}</span></h2>
+            <table><tr><th class="n">#</th><th>الاسم</th><th class="n">توتس</th><th class="n">قطع</th><th class="n">DS</th><th></th></tr>${gRows}</table></div>
+        </div>
+        <p class="note">الأرقام بتتحدّث لما تدوس "🔄 حدّث كله" في سكريبت Minutes Central، وبعدها دوس "🔄 حدّث" هنا.</p>
+      </main>`;
+    $('sh').onchange = () => { LS('dash_shift', $('sh').value); render(); };
+    $('ref').onclick = load;
+    $('out').onclick = () => { LS('dash_key', null); showLogin(); };
+    const run = (b, fn) => async () => { b.disabled = true; try { await fn(); } catch (e) { status('خطأ: ' + e.message); } b.disabled = false; };
+    $('p1').onclick = run($('p1'), async () => {
+      if (!sf || !sf.jobs.length) return status('مفيش داتا سورتيشن للوردية دي');
+      await downloadPdf(heroesHtml(sf), `Sortation Heroes ${fileDate(sf.date)} ${key}.pdf`);
+    });
+    $('p2').onclick = run($('p2'), async () => {
+      if (!stT.length) return status('مفيش داتا استيدج للوردية دي');
+      const d = (stT.map((t) => t.at).sort().pop() || '').slice(0, 10);
+      await downloadPdf(stagingHtml(stT, SHIFTS[key].label, 'Staging Export ' + ((DATA.stageTotes || {}).at || '')), `Staging Heroes ${d} ${key}.pdf`);
+    });
+    $('p3').onclick = run($('p3'), async () => {
+      if (!st) return status('مفيش أرقام استيدج');
+      await downloadPdf(managerHtml(st, sf), `CAIID01 Shift Summary ${fileDate(st.date)}.pdf`);
+    });
+    $('p4').onclick = run($('p4'), async () => {
+      if (!sf) return status('مفيش داتا');
+      download(`sortation-${fileDate(sf.date)}-${key}.csv`, csvOf(sf));
+    });
+  }
+
+  load();
+})();
