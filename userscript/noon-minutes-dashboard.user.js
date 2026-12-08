@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      2.8
+// @version      2.9
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js
@@ -486,11 +486,19 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const canvases = [];
     for (let i = 0; i < pages.length; i++) {
       status(`بعمل الـ PDF... صفحة ${i + 1} من ${pages.length}`);
-      canvases.push(await pageToCanvas(doc, pages[i], 2));
+      const el = pages[i], top = el.getBoundingClientRect().top;
+      // أماكن ينفع نقطع عندها الصفحة من غير ما نقطع سطر في النص
+      const breaks = new Set();
+      el.querySelectorAll('h2, .g, .note, .foot, .row, .hls, .podium, .cta, .sec, .board > *').forEach((e) => breaks.add(Math.round(e.getBoundingClientRect().top - top)));
+      el.querySelectorAll('table').forEach((t) => [...t.querySelectorAll('tr')].slice(2).forEach((r) => breaks.add(Math.round(r.getBoundingClientRect().top - top))));
+      const c = await pageToCanvas(doc, el, 2);
+      c.__breaks = [...breaks].filter((b) => b > 0).sort((a, b) => a - b);
+      canvases.push(c);
     }
     fr.remove();
     return canvases;
   }
+
   // يحوّل التقرير لـ PDF وينزّله على طول (من غير نافذة طباعة)
   async function downloadPdf(html, filename) {
     const JsPDF = (window.jspdf && window.jspdf.jsPDF) || (typeof jspdf !== 'undefined' && jspdf.jsPDF);
@@ -501,16 +509,28 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
       const pdf = new JsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
       let first = true;
       for (const canvas of canvases) {
-        const pxPerMm = canvas.width / 210, sliceH = Math.floor(297 * pxPerMm);
-        for (let y = 0; y < canvas.height; y += sliceH) {
-          const h = Math.min(sliceH, canvas.height - y);
-          if (y > 0 && h < 15 * pxPerMm) break;
+        const s = canvas.width / 794;                 // px لكل CSS px
+        const A4 = 1123, MARGIN = 38;                 // ارتفاع A4 بالـ CSS px، وهامش فوق للصفحات الكملة
+        const H = canvas.height / s, breaks = canvas.__breaks || [];
+        let y = 0, firstSlice = true;
+        while (y < H - 2) {
+          const avail = firstSlice ? A4 : A4 - MARGIN;
+          let end = y + avail;
+          if (end >= H) end = H;
+          else {
+            const cands = breaks.filter((b) => b > y + 80 && b <= end);
+            if (cands.length) end = cands[cands.length - 1];
+          }
+          const hPx = Math.round((end - y) * s);
           const part = document.createElement('canvas');
-          part.width = canvas.width; part.height = h;
-          part.getContext('2d').drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
+          part.width = canvas.width; part.height = Math.round(A4 * s);
+          const ctx = part.getContext('2d');
+          ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, part.width, part.height);
+          ctx.drawImage(canvas, 0, Math.round(y * s), canvas.width, hPx, 0, firstSlice ? 0 : Math.round(MARGIN * s), canvas.width, hPx);
           if (!first) pdf.addPage();
           first = false;
-          pdf.addImage(part.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, 210, h / pxPerMm, undefined, 'FAST');
+          pdf.addImage(part.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+          y = end; firstSlice = false;
         }
       }
       pdf.save(filename);
