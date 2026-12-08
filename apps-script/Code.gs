@@ -60,6 +60,7 @@ function doPost(e) {
       ['penTotes', st.penTotes || ''], ['penQty', st.penQty || ''], ['penDs', st.penDs || ''],
       ['exportAt', (d.stageTotes && d.stageTotes.at) || ''],
     ];
+    for (const [k, v] of Object.entries(d.summary || {})) sum.push([k, String(v)]);
     const sh = ss.getSheetByName('Summary');
     sh.getRange(2, 1, Math.max(sh.getLastRow(), 2), 2).clearContent();
     sh.getRange(2, 1, sum.length, 2).setNumberFormat('@').setValues(sum);

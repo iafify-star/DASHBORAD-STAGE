@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      2.5
+// @version      2.6
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js
@@ -230,7 +230,8 @@
     const g = (re) => { const m = t.match(re); return m ? m.slice(1) : null; };
     return {
       date: (g(/Sorting Summary\s+(\d{1,2} \w{3} \d{4})/) || [''])[0],
-      pending: g(/Pending Sorting Qty\s+([\d,]+)/), inprog: g(/In Progress Qty\s+([\d,]+)/),
+      pending: g(/Pending Sorting Qty\s+([\d,]+)(?:\s+[\d.]+%)?\s+PBs:\s*(\d+)/) || g(/Pending Sorting Qty\s+([\d,]+)/),
+      inprog: g(/In Progress Qty\s+([\d,]+)(?:\s+[\d.]+%)?\s+PBs:\s*(\d+)/) || g(/In Progress Qty\s+([\d,]+)/),
       completed: g(/Completed Qty\s+([\d,]+)\s+[\d.]+%\s+PBs:\s*(\d+)/) || g(/Completed Qty\s+([\d,]+).*?PBs:\s*(\d+)/),
     };
   }
@@ -701,7 +702,9 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const so = GM_getValue('lastSort', null), st = GM_getValue('lastStage', null), stt = GM_getValue('lastStageTotes', null);
     const sort = so ? { ...so, cards: undefined, jobs: so.jobs.map((j) => { const n = nameFor(j.login); return { ...j, name: n.name, pid: n.id, lead: !!EXTRA_NAMES[j.login.slice(0, 8).toUpperCase()] }; }) } : null;
     const stageTotes = stt ? { at: stt.at, rows: stt.rows.map(([login, qty, ds, at, loc, tote]) => { const n = nameFor(login); return [login, n.name, n.id, qty, ds, at, loc, !!EXTRA_NAMES[login.slice(0, 8).toUpperCase()], tote || '']; }) } : null;
-    return { sort, stage: st, stageTotes };
+    const c = (so && so.cards) || {}, n = (x) => (x ? toNum(x[0]) : 0), pb = (x) => (x && x[1] ? +x[1] : 0);
+    const summary = so ? { sortPendingQty: n(c.pending), sortPendingPBs: pb(c.pending), sortInProgQty: n(c.inprog), sortInProgPBs: pb(c.inprog), sortCompletedQty: n(c.completed), sortCompletedPBs: pb(c.completed), sortCardsAt: so.at } : {};
+    return { sort, stage: st, stageTotes, summary };
   }
   function pushData() {
     const url = GM_getValue('syncUrl', ''), key = GM_getValue('syncKey', '');
@@ -738,6 +741,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const selDate = (so && so.dateIso) || '';
     const stAll = stageTotes(), stT = stAll.filter((t) => (!selDate || (t.at || '').slice(0, 10) === selDate) && inShift(t.hm, key));
     const stQ = stT.reduce((a, t) => a + t.qty, 0), stDs = new Set(stT.map((t) => t.ds)).size;
+    const cc = (so && so.cards) || {}, REM = so && cc.pending ? { pend: toNum(cc.pending[0]), prog: toNum((cc.inprog || ['0'])[0]), qty: toNum(cc.pending[0]) + toNum((cc.inprog || ['0'])[0]) } : null;
     const sp = sf ? aggregate(sf.jobs).filter((p) => !EXTRA_NAMES[p.login.slice(0, 8).toUpperCase()]) : [];
     const sU = sp.reduce((a, p) => a + p.units, 0), sTo = sp.reduce((a, p) => a + p.totes, 0);
     const byS = {};
@@ -787,10 +791,10 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
         </div></header>
       <main>
         <div class="kpis">
-          ${kpi('Staging — توتس', fmt(stT.length), `${fmt(stQ)} قطعة · ${stDs} DS · ${esc(shiftLabel(key))}`, 'dark')}
-          ${kpi('Sortation — قطع', sf ? fmt(sU) : '—', sf ? `${fmt(sTo)} توت · ${sf.jobs.length} جوبة · ${esc(shiftLabel(key))}` : 'مفيش داتا', 'dark')}
-          ${kpi('الناس', `${gp.length} / ${sp.length}`, 'استيدج / سورتيشن في الفترة دي')}
-          ${kpi('Pending Staging — دلوقتي', st ? st.penTotes : '—', st ? `${st.penQty} قطعة · ${st.penDs} DS · لحظي (مش بيتفلتر)` : 'مفيش داتا')}
+          ${kpi('Sortation — اتعمل', sf ? fmt(sU) : '—', sf ? `قطعة · ${fmt(sTo)} توت · ${sf.jobs.length} جوبة · ${esc(shiftLabel(key))}` : 'مفيش داتا', 'dark')}
+          ${kpi('Sortation — فاضل', REM ? fmt(REM.qty) : '—', REM ? `قطعة · Pending ${fmt(REM.pend)} · In progress ${fmt(REM.prog)} · لحظي` : 'اعمل حدّث كله')}
+          ${kpi('Staging — اتعمل', fmt(stT.length), `توت · ${fmt(stQ)} قطعة · ${stDs} DS · ${esc(shiftLabel(key))}`, 'dark')}
+          ${kpi('Staging — فاضل', st ? st.penTotes : '—', st ? `توت · ${st.penQty} قطعة · ${st.penDs} DS · لحظي` : 'مفيش داتا')}
         </div>
         <div class="pdfs"><b>⬇️ PDF:</b>
           <button id="p1">🏆 أبطال السورتيشن</button>
@@ -830,7 +834,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     });
     $('p3').onclick = run($('p3'), async () => {
       if (!st) return msg('مفيش أرقام استيدج — دوس حدّث كله');
-      await downloadPdf(managerHtml(st, sf, stT, shiftLabel(key)), `CAIID01 Shift Summary ${fileDate((sf && (sf.dateIso || sf.date)) || st.date)} ${key}.pdf`); msg('نزل ✔');
+      await downloadPdf(managerHtml(st, sf, stT, shiftLabel(key), REM), `CAIID01 Shift Summary ${fileDate((sf && (sf.dateIso || sf.date)) || st.date)} ${key}.pdf`); msg('نزل ✔');
     });
     $('p4').onclick = run($('p4'), async () => {
       if (!sf) return msg('مفيش داتا');
@@ -849,7 +853,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     if (!rel || !pen) return null;
     return { date, relQty: rel[1], relDs: rel[2], relTotes: rel[3], penQty: pen[1], penDs: pen[2], penTotes: pen[3], at: new Date().toLocaleString('en-GB') };
   }
-  function managerHtml(st, so, stT, label) {
+  function managerHtml(st, so, stT, label, rem) {
     stT = stT || [];
     const card = (k, v, d, hero) => `<div class="c ${hero ? 'hero' : ''}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
     const isLead = (login) => !!EXTRA_NAMES[String(login || '').slice(0, 8).toUpperCase()];
@@ -901,10 +905,10 @@ tr{page-break-inside:avoid}
 <div class="strip"><span>Prepared by <b>${esc(MANAGER_NAME)}</b> · Team Lead</span><span>noon minutes · Outbound</span></div>
 <div class="body">
 <div class="g">
-${card('Staging', fmt(stTotes), `totes · ${fmt(stQty)} units · ${gp.length} associates`, true)}
-${card('Sortation', fmt(soT), `units · ${fmt(soTotes)} totes · ${soJobs} jobs`, true)}
-${card('Pending release · now', st ? st.relTotes : '—', st ? `totes · ${st.relQty} units · ${st.relDs} DS` : '')}
-${card('Pending staging · now', st ? st.penTotes : '—', st ? `totes · ${st.penQty} units · ${st.penDs} DS` : '')}
+${card('Sortation · done', fmt(soT), `units · ${fmt(soTotes)} totes · ${soJobs} jobs`, true)}
+${card('Sortation · remaining', rem ? fmt(rem.qty) : '—', rem ? `units · pending ${fmt(rem.pend)} · in progress ${fmt(rem.prog)}` : 'live snapshot')}
+${card('Staging · done', fmt(stTotes), `totes · ${fmt(stQty)} units · ${gp.length} associates`, true)}
+${card('Staging · remaining', st ? st.penTotes : '—', st ? `totes · ${st.penQty} units · ${st.penDs} DS` : 'live snapshot')}
 </div>
 <h2>Sortation productivity <span>${sp.length} sorters</span></h2>
 <table><tr><th class="n">#</th><th>Name</th><th>ID</th><th class="n">Jobs</th><th class="n">Totes</th><th class="n">Units</th><th class="n">Share</th></tr>
@@ -915,7 +919,7 @@ ${sRows || '<tr><td colspan="7">No data</td></tr>'}
 ${gRows || '<tr><td colspan="7">No data</td></tr>'}
 <tr class="t"><td></td><td colspan="2">Total</td><td class="n">${fmt(stTotes)}</td><td class="n">${fmt(stQty)}</td><td></td><td class="n">100%</td></tr></table>
 </div>
-<div class="note">Period: ${esc(period)}. Sortation units counted from each job's Picking Container (Minutes Central › Sorting). Staging from the Staging export${st && st.at ? ' (read ' + esc(st.at) + ')' : ''}. "Now" cards are live snapshots and are not time-filtered. Team lead excluded from rankings.</div>
+<div class="note">Period: ${esc(period)}. Sortation units counted from each job's Picking Container (Minutes Central › Sorting). Staging from the Staging export${st && st.at ? ' (read ' + esc(st.at) + ')' : ''}. "Remaining" cards are live snapshots and are not time-filtered. Team lead excluded from rankings.</div>
 <div class="foot"><span>CAIID01 · Outbound</span><span>Generated ${esc(new Date().toLocaleString('en-GB'))}</span></div>
 </div></body></html>`;
   }
@@ -969,7 +973,9 @@ ${gRows || '<tr><td colspan="7">No data</td></tr>'}
         if (!so) status('⚠ مفيش سحبة سورتيشن محفوظة — افتح صفحة Sorting واعمل السحبة الأول');
         const k2 = shiftSel.value, d2 = (so && so.dateIso) || '';
         const stT2 = stageTotes().filter((t) => (!d2 || (t.at || '').slice(0, 10) === d2) && inShift(t.hm, k2));
-        await downloadPdf(managerHtml(st, so, stT2, shiftLabel(k2)), `CAIID01 Shift Summary ${fileDate(d2 || st.date)} ${k2}.pdf`);
+        const c2 = (raw && raw.cards) || {};
+        const rem2 = c2.pending ? { pend: toNum(c2.pending[0]), prog: toNum((c2.inprog || ['0'])[0]), qty: toNum(c2.pending[0]) + toNum((c2.inprog || ['0'])[0]) } : null;
+        await downloadPdf(managerHtml(st, so, stT2, shiftLabel(k2), rem2), `CAIID01 Shift Summary ${fileDate(d2 || st.date)} ${k2}.pdf`);
       }, true);
       addBtn('📦 أبطال الاستيدج (اختار ملف Export)', async () => {
         status('دوس Export في الصفحة الأول، وبعدين اختار الملف اللي نزل');

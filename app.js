@@ -411,7 +411,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
 </div></body></html>`;
   }
 
-  function managerHtml(st, so, stT, label) {
+  function managerHtml(st, so, stT, label, rem) {
     stT = stT || [];
     const card = (k, v, d, hero) => `<div class="c ${hero ? 'hero' : ''}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
     const isLead = (login) => !!EXTRA_NAMES[String(login || '').slice(0, 8).toUpperCase()];
@@ -463,10 +463,10 @@ tr{page-break-inside:avoid}
 <div class="strip"><span>Prepared by <b>${esc(MANAGER_NAME)}</b> · Team Lead</span><span>noon minutes · Outbound</span></div>
 <div class="body">
 <div class="g">
-${card('Staging', fmt(stTotes), `totes · ${fmt(stQty)} units · ${gp.length} associates`, true)}
-${card('Sortation', fmt(soT), `units · ${fmt(soTotes)} totes · ${soJobs} jobs`, true)}
-${card('Pending release · now', st ? st.relTotes : '—', st ? `totes · ${st.relQty} units · ${st.relDs} DS` : '')}
-${card('Pending staging · now', st ? st.penTotes : '—', st ? `totes · ${st.penQty} units · ${st.penDs} DS` : '')}
+${card('Sortation · done', fmt(soT), `units · ${fmt(soTotes)} totes · ${soJobs} jobs`, true)}
+${card('Sortation · remaining', rem ? fmt(rem.qty) : '—', rem ? `units · pending ${fmt(rem.pend)} · in progress ${fmt(rem.prog)}` : 'live snapshot')}
+${card('Staging · done', fmt(stTotes), `totes · ${fmt(stQty)} units · ${gp.length} associates`, true)}
+${card('Staging · remaining', st ? st.penTotes : '—', st ? `totes · ${st.penQty} units · ${st.penDs} DS` : 'live snapshot')}
 </div>
 <h2>Sortation productivity <span>${sp.length} sorters</span></h2>
 <table><tr><th class="n">#</th><th>Name</th><th>ID</th><th class="n">Jobs</th><th class="n">Totes</th><th class="n">Units</th><th class="n">Share</th></tr>
@@ -477,7 +477,7 @@ ${sRows || '<tr><td colspan="7">No data</td></tr>'}
 ${gRows || '<tr><td colspan="7">No data</td></tr>'}
 <tr class="t"><td></td><td colspan="2">Total</td><td class="n">${fmt(stTotes)}</td><td class="n">${fmt(stQty)}</td><td></td><td class="n">100%</td></tr></table>
 </div>
-<div class="note">Period: ${esc(period)}. Sortation units counted from each job's Picking Container (Minutes Central › Sorting). Staging from the Staging export${st && st.at ? ' (read ' + esc(st.at) + ')' : ''}. "Now" cards are live snapshots and are not time-filtered. Team lead excluded from rankings.</div>
+<div class="note">Period: ${esc(period)}. Sortation units counted from each job's Picking Container (Minutes Central › Sorting). Staging from the Staging export${st && st.at ? ' (read ' + esc(st.at) + ')' : ''}. "Remaining" cards are live snapshots and are not time-filtered. Team lead excluded from rankings.</div>
 <div class="foot"><span>CAIID01 · Outbound</span><span>Generated ${esc(new Date().toLocaleString('en-GB'))}</span></div>
 </div></body></html>`;
   }
@@ -548,6 +548,7 @@ ${gRows || '<tr><td colspan="7">No data</td></tr>'}
       if (!sel || !byDate[sel]) sel = dates[0] || '';
       DATA = {
         updatedAt: S.updatedAt, dates, byDate,
+        rem: S.sortPendingQty !== undefined && S.sortPendingQty !== '' ? { pend: num(S.sortPendingQty), prog: num(S.sortInProgQty), qty: num(S.sortPendingQty) + num(S.sortInProgQty), at: S.sortCardsAt } : null,
         sort: sel ? { date: sel, at: S.sortScannedAt, jobs: byDate[sel] } : null,
         stage: S.relTotes ? { date: S.stagingDate, relTotes: S.relTotes, relQty: S.relQty, relDs: S.relDs, penTotes: S.penTotes, penQty: S.penQty, penDs: S.penDs, at: S.stagingReadAt } : null,
         stageTotes: { at: S.exportAt || (totes[0] && totes[0]['Export At']) || '', rows: totes.filter((t) => t.Login).map((t) => [t.Login, t.Name, t['Staff ID'], num(t.Qty), t['Dark Store'], normAt(t['Staged At']), t.Lane, t.Lead === 'Y']) },
@@ -625,10 +626,10 @@ ${gRows || '<tr><td colspan="7">No data</td></tr>'}
       <main>
         <div class="tabs"><button class="tab ${tabNow === 'sum' ? 'on' : ''}" id="t1">📊 الملخص</button><button class="tab ${tabNow === 'jobs' ? 'on' : ''}" id="t2">⏱️ وقت جوبات السورت</button></div>
         <div class="kpis">
-          ${kpi('Staging — توتس', fmt(stT.length), `${fmt(stQ)} قطعة · ${stDs} DS · ${esc(shiftLabel(key))}`, 'dark')}
-          ${kpi('Sortation — قطع', sf ? fmt(sU) : '—', sf ? `${fmt(sTo)} توت · ${sf.jobs.length} جوبة · ${esc(shiftLabel(key))}` : 'مفيش داتا', 'dark')}
-          ${kpi('الناس', `${gp.length} / ${sp.length}`, 'استيدج / سورتيشن في الفترة دي')}
-          ${kpi('Pending Staging — دلوقتي', st ? st.penTotes : '—', st ? `${st.penQty} قطعة · ${st.penDs} DS · لحظي (مش بيتفلتر)` : 'مفيش داتا')}
+          ${kpi('Sortation — اتعمل', sf ? fmt(sU) : '—', sf ? `قطعة · ${fmt(sTo)} توت · ${sf.jobs.length} جوبة · ${esc(shiftLabel(key))}` : 'مفيش داتا', 'dark')}
+          ${kpi('Sortation — فاضل', DATA.rem ? fmt(DATA.rem.qty) : '—', DATA.rem ? `قطعة · Pending ${fmt(DATA.rem.pend)} · In progress ${fmt(DATA.rem.prog)} · لحظي` : 'اعمل حدّث كله في Minutes')}
+          ${kpi('Staging — اتعمل', fmt(stT.length), `توت · ${fmt(stQ)} قطعة · ${stDs} DS · ${esc(shiftLabel(key))}`, 'dark')}
+          ${kpi('Staging — فاضل', st ? st.penTotes : '—', st ? `توت · ${st.penQty} قطعة · ${st.penDs} DS · لحظي` : 'مفيش داتا')}
         </div>
         <div class="pdfs"><b>⬇️ PDF:</b>
           <button id="p1">🏆 أبطال السورتيشن</button>
@@ -667,7 +668,7 @@ ${gRows || '<tr><td colspan="7">No data</td></tr>'}
     });
     $('p3').onclick = run($('p3'), async () => {
       if (!st) return status('مفيش أرقام استيدج');
-      await downloadPdf(managerHtml(st, sf, stT, shiftLabel(key)), `CAIID01 Shift Summary ${fileDate((sf && (sf.dateIso || sf.date)) || st.date)} ${key}.pdf`);
+      await downloadPdf(managerHtml(st, sf, stT, shiftLabel(key), DATA.rem), `CAIID01 Shift Summary ${fileDate((sf && (sf.dateIso || sf.date)) || st.date)} ${key}.pdf`);
     });
     $('p4').onclick = run($('p4'), async () => {
       if (!sf) return status('مفيش داتا');
