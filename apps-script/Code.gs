@@ -7,6 +7,7 @@
  *   Sort_Jobs      كل جوبة سورتيشن بالأسامي — بيمسح أيام التاريخ اللي اتبعت ويكتبه من جديد (التواريخ القديمة بتفضل = هيستوري)
  *   Staging_Totes  كل توت في الاستيدج وقت آخر Export بالأسامي (بتتكتب من جديد كل مرة)
  *   Dispatch_Pallets  كل بالتة في Pending Dispatch بالفرع والكمية (بتتكتب من جديد كل مرة)
+ *   QC_Totes       كل توت اتعملها QC بالأسامي والكمية والـ Missing/Excess/Damaged (هيستوري بالتاريخ)
  *
  * الموقع بيقرا التابات دي مباشرة من الشيت.
  */
@@ -61,6 +62,26 @@ function doPost(e) {
         sh.getRange(2, 7, rows.length, 1).setNumberFormat('@');
         sh.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
       }
+    }
+
+    // ---------- QC_Totes (history: يمسح أيام التاريخ اللي اتبعت ويكتبه من جديد) ----------
+    if (d.qc && d.qc.rows && d.qc.rows.length) {
+      const H = ['Date', 'Read At', 'Login', 'Staff ID', 'Name', 'Lead', 'QC Job', 'Source Tote', 'Qty', 'Started At', 'Status', 'Missing', 'Excess', 'Damaged'];
+      const sh = ss.getSheetByName('QC_Totes') || ss.insertSheet('QC_Totes');
+      if (sh.getLastRow() < 1) sh.appendRow(H);
+      const date = d.qc.date || '';
+      const last = sh.getLastRow();
+      if (last > 1) {
+        const dates = sh.getRange(2, 1, last - 1, 1).getDisplayValues();
+        for (let i = dates.length - 1; i >= 0; i--) if (dates[i][0] === date) sh.deleteRow(i + 2);
+      }
+      const at = d.qc.at || now;
+      // r = [login, name, pid, qty, startedAt, status, missing, excess, damaged, lead, job, tote]
+      const rows = d.qc.rows.map((r) => [date, at, r[0], r[2], r[1], r[9] ? 'Y' : '', r[10] || '', r[11] || '', r[3], r[4] || '', r[5] || '', r[6], r[7], r[8]]);
+      const start = sh.getLastRow() + 1;
+      sh.getRange(start, 1, rows.length, 2).setNumberFormat('@');
+      sh.getRange(start, 10, rows.length, 1).setNumberFormat('@');
+      sh.getRange(start, 1, rows.length, rows[0].length).setValues(rows);
     }
 
     // ---------- Summary ----------

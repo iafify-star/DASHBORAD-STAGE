@@ -439,7 +439,15 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
 </div></body></html>`;
   }
 
-  function managerHtml(st, so, stT, label, rem, disp) {
+  function qcAgg(qcT) {
+    const by = {};
+    for (const t of (qcT || [])) { const a = (by[t.login] ||= { login: t.login, totes: 0, qty: 0, mis: 0, exc: 0, dmg: 0 }); a.totes++; a.qty += t.qty; a.mis += t.missing; a.exc += t.excess; a.dmg += t.damaged; }
+    return Object.values(by).filter((p) => !EXTRA_NAMES[String(p.login || '').slice(0, 8).toUpperCase()]).map((a) => ({ ...a, ...nameFor(a.login) })).sort((x, y) => y.qty - x.qty || y.totes - x.totes);
+  }
+  function managerHtml(st, so, stT, label, rem, disp, qcT, qcInfo) {
+    const qp = qcAgg(qcT);
+    const qcQty = qp.reduce((a, p) => a + p.qty, 0), qcTotes = qp.reduce((a, p) => a + p.totes, 0), qcMis = qp.reduce((a, p) => a + p.mis, 0), qcExc = qp.reduce((a, p) => a + p.exc, 0), qcDmg = qp.reduce((a, p) => a + p.dmg, 0);
+    const qRows = qp.map((p, i) => `<tr><td class="n">${i + 1}</td><td>${esc(p.name)}</td><td class="m">${esc(p.id)}</td><td class="n">${fmt(p.totes)}</td><td class="n b">${fmt(p.qty)}</td><td class="n">${p.mis || ''}</td><td class="n">${p.exc || ''}</td><td class="n">${p.dmg || ''}</td><td class="n">${qcQty ? (p.qty / qcQty * 100).toFixed(0) + '%' : ''}</td></tr>`).join('');
     const dby = {};
     for (const r of ((disp && disp.pallets) || [])) { const a = (dby[r[1]] ||= { ds: r[1], p: 0, q: 0, t: 0 }); a.p++; a.q += +r[3] || 0; a.t += +r[4] || 0; }
     const dispRows = Object.values(dby).sort((x, y) => y.q - x.q);
@@ -467,7 +475,7 @@ body{font-family:'Segoe UI',Arial,sans-serif;color:#16161A;font-size:9.3pt;-webk
 .strip{background:#16161A;color:#fff;padding:2.2mm 13mm;font-size:8.2pt;display:flex;justify-content:space-between}
 .strip b{color:#F1E02E}
 .body{padding:6mm 13mm 0}
-.g{display:grid;grid-template-columns:repeat(5,1fr);gap:2.5mm}
+.g{display:grid;grid-template-columns:repeat(3,1fr);gap:2.5mm}
 .c{border-radius:2.5mm;padding:3.5mm 4mm;background:#F5F5F2;border-top:1.2mm solid #F1E02E}
 .c.hero{background:#16161A;color:#fff;border-top-color:#F1E02E}
 .k{font-size:7.3pt;color:#6E6E76;text-transform:uppercase;letter-spacing:.5px;font-weight:700}
@@ -499,6 +507,7 @@ ${card('Sortation · done', fmt(soT), `units · ${fmt(soTotes)} totes · ${soJob
 ${card('Sortation · remaining', rem ? fmt(rem.qty) : '—', rem ? `units · pending ${fmt(rem.pend)} · in progress ${fmt(rem.prog)}` : 'live snapshot')}
 ${card('Staging · done', fmt(stTotes), `totes · ${fmt(stQty)} units · ${gp.length} associates`, true)}
 ${card('Staging · remaining', st ? st.penTotes : '—', st ? `totes · ${st.penQty} units · ${st.penDs} DS` : 'live snapshot')}
+${card('QC · done', fmt(qcQty), `units · ${fmt(qcTotes)} totes · ${qp.length} associates${qcInfo && qcInfo.pct ? ' · ' + esc(qcInfo.pct) + ' complete' : ''}`, true)}
 ${card('Pending dispatch', disp ? fmt(dispQty) : '—', disp ? `units · ${fmt(dispPallets)} pallets · ${dispRows.length} branches` : 'live snapshot')}
 </div>
 <h2>Sortation productivity <span>${sp.length} sorters</span></h2>
@@ -509,12 +518,16 @@ ${sRows || '<tr><td colspan="7">No data</td></tr>'}
 <table><tr><th class="n">#</th><th>Name</th><th>ID</th><th class="n">Totes</th><th class="n">Units</th><th class="n">Dark stores</th><th class="n">Share</th></tr>
 ${gRows || '<tr><td colspan="7">No data</td></tr>'}
 <tr class="t"><td></td><td colspan="2">Total</td><td class="n">${fmt(stTotes)}</td><td class="n">${fmt(stQty)}</td><td></td><td class="n">100%</td></tr></table>
+<h2>QC productivity <span>${qp.length} associates · ${fmt(qcTotes)} totes</span></h2>
+<table><tr><th class="n">#</th><th>Name</th><th>ID</th><th class="n">Totes</th><th class="n">Units</th><th class="n">Missing</th><th class="n">Excess</th><th class="n">Damaged</th><th class="n">Share</th></tr>
+${qRows || '<tr><td colspan="9">No data</td></tr>'}
+<tr class="t"><td></td><td colspan="2">Total</td><td class="n">${fmt(qcTotes)}</td><td class="n">${fmt(qcQty)}</td><td class="n">${qcMis}</td><td class="n">${qcExc}</td><td class="n">${qcDmg}</td><td class="n">100%</td></tr></table>
 <h2>Pending dispatch by branch <span>${dispRows.length} branches · ${fmt(dispPallets)} pallets</span></h2>
 <table><tr><th>Code</th><th>Branch</th><th class="n">Pallets</th><th class="n">Totes</th><th class="n">Qty</th></tr>
 ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.ds] || r.ds)}</td><td class="n b">${r.p}</td><td class="n">${fmt(r.t)}</td><td class="n b">${fmt(r.q)}</td></tr>`).join('') || '<tr><td colspan="5">No data</td></tr>'}
 <tr class="t"><td></td><td>Total</td><td class="n">${fmt(dispPallets)}</td><td class="n">${fmt(dispTotes)}</td><td class="n">${fmt(dispQty)}</td></tr></table>
 </div>
-<div class="note">Period: ${esc(period)}. Sortation units counted from each job's Picking Container (Minutes Central › Sorting). Staging from the Staging export${st && st.at ? ' (read ' + esc(st.at) + ')' : ''}. "Remaining" and "Pending dispatch" are live snapshots and are not time-filtered${disp && disp.at ? ' (dispatch read ' + esc(disp.at) + ')' : ''}. Team lead excluded from rankings.</div>
+<div class="note">Period: ${esc(period)}. Sortation units counted from each job's Picking Container (Minutes Central › Sorting). Staging from the Staging export${st && st.at ? ' (read ' + esc(st.at) + ')' : ''}. QC from the QC export (Tote QC Details, completed totes, by QC start time). "Remaining" and "Pending dispatch" are live snapshots and are not time-filtered${disp && disp.at ? ' (dispatch read ' + esc(disp.at) + ')' : ''}. Team lead excluded from rankings.</div>
 <div class="foot"><span>CAIID01 · Outbound</span><span>Generated ${esc(new Date().toLocaleString('en-GB'))}</span></div>
 </div></body></html>`;
   }
@@ -569,7 +582,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     if (!id) return showLogin();
     $('app').innerHTML = '<div class="loading">Loading data from the sheet...</div>';
     try {
-      const [sum, jobs, totes, disp] = await Promise.all([tab(id, 'Summary'), tab(id, 'Sort_Jobs'), tab(id, 'Staging_Totes'), tab(id, 'Dispatch_Pallets').catch(() => [])]);
+      const [sum, jobs, totes, disp, qc] = await Promise.all([tab(id, 'Summary'), tab(id, 'Sort_Jobs'), tab(id, 'Staging_Totes'), tab(id, 'Dispatch_Pallets').catch(() => []), tab(id, 'QC_Totes').catch(() => [])]);
       const S = Object.fromEntries(sum.map((r) => [r.Key, r.Value]));
       const byDate = {};
       for (const r of jobs) {
@@ -586,6 +599,8 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       DATA = {
         updatedAt: S.updatedAt, dates, byDate,
         dispatch: disp.length ? { at: disp[0]['Read At'], pallets: disp.filter((r) => r['Pallet ID']).map((r) => [r['Pallet ID'], r['DS Code'], r.Branch, num(r.Qty), num(r.Totes), r['Released At'], r['Aging (h)'], r['Current Loc']]) } : null,
+        qc: qc.filter((r) => r.Login).map((r) => ({ login: r.Login, name: r.Name, pid: r['Staff ID'], lead: r.Lead === 'Y', date: r.Date, qty: num(r.Qty), at: normAt(r['Started At']), status: r.Status || '', missing: num(r.Missing), excess: num(r.Excess), damaged: num(r.Damaged) })).map((r) => ({ ...r, hm: r.at.slice(11, 16) })),
+        qcInfo: S.qcAt ? { at: S.qcAt, sys: S.qcSystematicQty, pct: S.qcCompletePct, date: S.qcDate } : null,
         rem: S.sortPendingQty !== undefined && S.sortPendingQty !== '' ? { pend: num(S.sortPendingQty), prog: num(S.sortInProgQty), qty: num(S.sortPendingQty) + num(S.sortInProgQty), at: S.sortCardsAt } : null,
         sort: sel ? { date: sel, at: S.sortScannedAt, jobs: byDate[sel] } : null,
         stage: S.relTotes ? { date: S.stagingDate, relTotes: S.relTotes, relQty: S.relQty, relDs: S.relDs, penTotes: S.penTotes, penQty: S.penQty, penDs: S.penDs, at: S.stagingReadAt } : null,
@@ -594,6 +609,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       NAMES = {};
       for (const k of Object.keys(EXTRA_NAMES)) delete EXTRA_NAMES[k];
       for (const d of dates) for (const jb of byDate[d]) { NAMES[jb.login] = { id: jb.pid, name: jb.name, found: true }; if (jb.lead) EXTRA_NAMES[jb.login.slice(0, 8).toUpperCase()] = jb.name; }
+      for (const r of DATA.qc) { NAMES[r.login] = { id: r.pid, name: r.name, found: true }; if (r.lead) EXTRA_NAMES[r.login.slice(0, 8).toUpperCase()] = r.name; }
       for (const t of DATA.stageTotes.rows) { NAMES[t[0]] = { id: t[2], name: t[1], found: true }; if (t[7]) EXTRA_NAMES[t[0].slice(0, 8).toUpperCase()] = t[1]; }
       render();
     } catch (e) { showLogin('Could not read the sheet: ' + e.message); }
@@ -642,12 +658,15 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     const selDate = so && so.date ? so.date : '';
     const stT = stAll.filter((t) => (!selDate || t.at.slice(0, 10) === selDate) && inShift(t.hm, key));
     const stQ = stT.reduce((a, t) => a + t.qty, 0), stDs = new Set(stT.map((t) => t.ds)).size;
+    const bar = (v, mx) => `<div class="bar"><i style="width:${(v / (mx || 1) * 100).toFixed(1)}%"></i></div>`;
+    const qcT = (DATA.qc || []).filter((t) => /complete/i.test(t.status) && (!selDate || t.at.slice(0, 10) === selDate) && inShift(t.hm, key));
+    const qp = qcAgg(qcT), qcQ = qp.reduce((a, p) => a + p.qty, 0), qcTo = qp.reduce((a, p) => a + p.totes, 0), qcIss = qp.reduce((a, p) => a + p.mis + p.exc + p.dmg, 0);
+    const qRows = qp.map((p, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(p.name)}</b><div class="id">${esc(p.id)}</div></td><td class="n">${fmt(p.totes)}</td><td class="n big">${fmt(p.qty)}</td><td class="n">${p.mis || ''}</td><td class="n">${p.exc || ''}</td><td class="n">${p.dmg || ''}</td><td>${bar(p.qty, qp[0] && qp[0].qty)}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">No QC data for this period</td></tr>';
     const sp = sf ? aggregate(sf.jobs).filter((p) => !EXTRA_NAMES[p.login.slice(0, 8).toUpperCase()]) : [];
     const sU = sp.reduce((a, p) => a + p.units, 0), sTo = sp.reduce((a, p) => a + p.totes, 0);
     const byS = {};
     for (const t of stT) { const a = (byS[t.login] ||= { login: t.login, totes: 0, qty: 0, ds: new Set() }); a.totes++; a.qty += t.qty; a.ds.add(t.ds); }
     const gp = Object.values(byS).map((a) => ({ ...a, ...nameFor(a.login) })).sort((x, y) => y.totes - x.totes);
-    const bar = (v, mx) => `<div class="bar"><i style="width:${(v / (mx || 1) * 100).toFixed(1)}%"></i></div>`;
     const empty = '<tr><td colspan="6" class="empty">No data for this period</td></tr>';
     const sRows = sp.map((p, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(p.name)}</b><div class="id">${esc(p.id)}</div></td><td class="n">${p.jobs.length}</td><td class="n">${fmt(p.totes)}</td><td class="n big">${fmt(p.units)}</td><td>${bar(p.units, sp[0] && sp[0].units)}</td></tr>`).join('') || empty;
     const gRows = gp.filter((p) => !EXTRA_NAMES[p.login.slice(0, 8).toUpperCase()]).map((p, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(p.name)}</b><div class="id">${esc(p.id)}</div></td><td class="n big">${fmt(p.totes)}</td><td class="n">${fmt(p.qty)}</td><td class="n">${p.ds.size}</td><td>${bar(p.totes, gp[0] && gp[0].totes)}</td></tr>`).join('') || empty;
@@ -668,6 +687,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
           ${kpi('Sortation — remaining', DATA.rem ? fmt(DATA.rem.qty) : '—', DATA.rem ? `units · pending ${fmt(DATA.rem.pend)} · in progress ${fmt(DATA.rem.prog)} · live` : 'Run Refresh all in Minutes')}
           ${kpi('Staging — done', fmt(stT.length), `totes · ${fmt(stQ)} units · ${stDs} DS · ${esc(shiftLabel(key))}`, 'dark')}
           ${kpi('Staging — remaining', st ? st.penTotes : '—', st ? `totes · ${st.penQty} units · ${st.penDs} DS · live` : 'No data')}
+          ${kpi('QC — done', fmt(qcQ), `units · ${fmt(qcTo)} totes · ${qcIss} issues · ${esc(shiftLabel(key))}`, 'dark')}
           ${kpi('Pending Dispatch', DATA.dispatch ? fmt(DATA.dispatch.pallets.reduce((t, r) => t + r[3], 0)) : '—', DATA.dispatch ? `units · ${DATA.dispatch.pallets.length} pallets · live` : 'Run Refresh all in Minutes')}
         </div>
         <div class="pdfs"><b>⬇️ PDF:</b>
@@ -682,7 +702,9 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
             <table><tr><th class="n">#</th><th>Sorter</th><th class="n">Jobs</th><th class="n">Totes</th><th class="n">Units</th><th></th></tr>${sRows}</table></div>
           <div class="card"><h2>📦 Staging productivity <span>${esc(shiftLabel(key))} · Export ${esc((DATA.stageTotes || {}).at || '—')}</span></h2>
             <table><tr><th class="n">#</th><th>Name</th><th class="n">Totes</th><th class="n">Units</th><th class="n">DS</th><th></th></tr>${gRows}</table></div>
-        </div>`}
+        </div>
+        <div class="card" style="margin-top:16px"><h2>🔍 QC productivity <span>${esc(shiftLabel(key))}${DATA.qcInfo ? ' · Export ' + esc(DATA.qcInfo.at) + (DATA.qcInfo.pct ? ' · ' + esc(DATA.qcInfo.pct) + ' complete' : '') : ''}</span></h2>
+          <table><tr><th class="n">#</th><th>Name</th><th class="n">Totes</th><th class="n">Units</th><th class="n">Missing</th><th class="n">Excess</th><th class="n">Damaged</th><th></th></tr>${qRows}</table></div>`}
         <p class="note">Data comes from the DASH BOARD STAGE sheet. It updates when you press "🔄 Refresh all" in the Minutes Central script, then "🔄 Refresh" here. Pick a day from the list to see earlier days.</p>
       </main>`;
     $('sh').onchange = () => { LS('dash_shift', $('sh').value); render(); };
@@ -707,7 +729,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     });
     $('p3').onclick = run($('p3'), async () => {
       if (!st) return status('No staging numbers');
-      await downloadPdf(managerHtml(st, sf, stT, shiftLabel(key), DATA.rem, DATA.dispatch), `CAIID01 Shift Summary ${fileDate((sf && (sf.dateIso || sf.date)) || st.date)} ${key}.pdf`);
+      await downloadPdf(managerHtml(st, sf, stT, shiftLabel(key), DATA.rem, DATA.dispatch, qcT, DATA.qcInfo), `CAIID01 Shift Summary ${fileDate((sf && (sf.dateIso || sf.date)) || st.date)} ${key}.pdf`);
     });
     $('p4').onclick = run($('p4'), async () => {
       if (!sf) return status('No data');
