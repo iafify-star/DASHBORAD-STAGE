@@ -1,8 +1,8 @@
 /* CAIID01 Dashboard — site (GitHub Pages)
-   الداتا مش متخزنة هنا. بتيجي من Google Apps Script بتاعك بالمفتاح السري. */
+   الداتا مش متخزنة هنا. الموقع بيقرا من شيت DASH BOARD STAGE. */
 (function () {
   'use strict';
-  const EXTRA_NAMES = {}; // بيتملى من الداتا (اللي متعلّم lead)
+  const EXTRA_NAMES = {}; // بيتملى من الشيت (عمود Lead)
   const MANAGER_NAME = 'Ibrahim Afify';
   const SHIFTS = {
     all:     { label: 'كل اليوم', from: '00:00', to: '23:59' },
@@ -462,30 +462,56 @@ h2{font-size:13pt;font-weight:700;margin:11mm 0 4mm;border-right:none;border-lef
   let DATA = null;
   const $ = (id) => document.getElementById(id);
 
+  const sheetIdOf = (s) => { const m = String(s || '').match(/\/d\/([a-zA-Z0-9_-]{20,})/); return m ? m[1] : String(s || '').trim(); };
   function showLogin(err) {
     $('app').innerHTML = `<div class="login"><img src="${LOGO}"><h1>داش بورد CAIID01</h1>
-      <p>حط المفتاح السري علشان تشوف الأرقام</p>
-      <input id="api" placeholder="رابط Apps Script (Web app URL)" value="${esc(LS('dash_api') || CFG.API_URL || '')}">
-      <input id="key" type="password" placeholder="المفتاح السري" value="">
+      <p>حط لينك شيت DASH BOARD STAGE (مرة واحدة بس على الجهاز ده)</p>
+      <input id="sheet" placeholder="https://docs.google.com/spreadsheets/d/..." value="${esc(LS('dash_sheet') || CFG.SHEET || '')}">
       <button id="go">دخول</button><div class="err">${esc(err || '')}</div></div>`;
-    $('go').onclick = () => { LS('dash_api', $('api').value.trim()); LS('dash_key', $('key').value.trim()); load(); };
+    $('go').onclick = () => { LS('dash_sheet', sheetIdOf($('sheet').value)); load(); };
   }
+  async function tab(id, name) {
+    const r = await fetch(`https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(name)}&t=${Date.now()}`);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const t = await r.text();
+    if (/<html/i.test(t.slice(0, 300))) throw new Error('الشيت مش متاح للقراية — لازم يبقى "Anyone with the link"');
+    const rows = parseCsv(t.trim()).filter((x) => x.some((c) => c !== ''));
+    const head = rows.shift() || [];
+    return rows.map((r) => Object.fromEntries(head.map((h, i) => [h.trim(), (r[i] || '').trim()])));
+  }
+  const num = (s) => +(String(s || '0').replace(/[^\d.-]/g, '') || 0);
 
   async function load() {
-    const api = LS('dash_api') || CFG.API_URL, key = LS('dash_key');
-    if (!api || !key) return showLogin();
-    $('app').innerHTML = '<div class="loading">بحمّل الأرقام...</div>';
+    const id = LS('dash_sheet') || sheetIdOf(CFG.SHEET);
+    if (!id) return showLogin();
+    $('app').innerHTML = '<div class="loading">بحمّل الأرقام من الشيت...</div>';
     try {
-      const r = await fetch(`${api}?key=${encodeURIComponent(key)}&t=${Date.now()}`);
-      const j = await r.json();
-      if (j && j.ok === false) { LS('dash_key', null); return showLogin(j.error === 'bad key' ? 'المفتاح غلط' : j.error); }
-      DATA = j;
+      const [sum, jobs, totes] = await Promise.all([tab(id, 'Summary'), tab(id, 'Sort_Jobs'), tab(id, 'Staging_Totes')]);
+      const S = Object.fromEntries(sum.map((r) => [r.Key, r.Value]));
+      const byDate = {};
+      for (const r of jobs) {
+        if (!r['Sorting ID']) continue;
+        (byDate[r.Date] ||= []).push({
+          id: r['Sorting ID'], login: r['Sorter Login'], pid: r['Sorter ID'], name: r['Sorter Name'], lead: r.Lead === 'Y',
+          created: r.Created, done: r.Completed, units: num(r.Units), shown: num(r['Shown Total Qty']), missing: num(r.Missing),
+          totes: num(r['Dest Totes']), pallets: num(r['Dest Pallets']), cont: r['Picking Container'], unverified: false,
+        });
+      }
+      const dates = Object.keys(byDate).sort().reverse();
+      let sel = LS('dash_date');
+      if (!sel || !byDate[sel]) sel = dates[0] || '';
+      DATA = {
+        updatedAt: S.updatedAt, dates, byDate,
+        sort: sel ? { date: sel, at: S.sortScannedAt, jobs: byDate[sel] } : null,
+        stage: S.relTotes ? { date: S.stagingDate, relTotes: S.relTotes, relQty: S.relQty, relDs: S.relDs, penTotes: S.penTotes, penQty: S.penQty, penDs: S.penDs, at: S.stagingReadAt } : null,
+        stageTotes: { at: S.exportAt || (totes[0] && totes[0]['Export At']) || '', rows: totes.filter((t) => t.Login).map((t) => [t.Login, t.Name, t['Staff ID'], num(t.Qty), t['Dark Store'], t['Staged At'], t.Lane, t.Lead === 'Y']) },
+      };
       NAMES = {};
       for (const k of Object.keys(EXTRA_NAMES)) delete EXTRA_NAMES[k];
-      for (const jb of (DATA.sort && DATA.sort.jobs) || []) { NAMES[jb.login] = { id: jb.pid, name: jb.name, found: true }; if (jb.lead) EXTRA_NAMES[jb.login.slice(0, 8).toUpperCase()] = jb.name; }
-      for (const t of (DATA.stageTotes && DATA.stageTotes.rows) || []) { NAMES[t[0]] = { id: t[2], name: t[1], found: true }; if (t[7]) EXTRA_NAMES[t[0].slice(0, 8).toUpperCase()] = t[1]; }
+      for (const d of dates) for (const jb of byDate[d]) { NAMES[jb.login] = { id: jb.pid, name: jb.name, found: true }; if (jb.lead) EXTRA_NAMES[jb.login.slice(0, 8).toUpperCase()] = jb.name; }
+      for (const t of DATA.stageTotes.rows) { NAMES[t[0]] = { id: t[2], name: t[1], found: true }; if (t[7]) EXTRA_NAMES[t[0].slice(0, 8).toUpperCase()] = t[1]; }
       render();
-    } catch (e) { showLogin('مقدرتش أوصل للداتا: ' + e.message); }
+    } catch (e) { showLogin('مقدرتش أقرا الشيت: ' + e.message); }
   }
 
   function render() {
@@ -507,9 +533,10 @@ h2{font-size:13pt;font-weight:700;margin:11mm 0 4mm;border-right:none;border-lef
     $('app').innerHTML = `
       <header><img src="${LOGO}"><div><h1>داش بورد CAIID01</h1><div class="sub">آخر تحديث: ${esc(DATA.updatedAt || '—')}${so ? ' · سورتيشن ' + esc(so.date || '') : ''}</div></div>
         <div class="ctl">
+          <select id="dt" title="يوم السورتيشن">${(DATA.dates || []).map((d) => `<option ${so && d === so.date ? 'selected' : ''}>${esc(d)}</option>`).join('') || '<option>—</option>'}</select>
           <select id="sh">${Object.entries(SHIFTS).map(([k, v]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
           <button class="y" id="ref">🔄 حدّث</button>
-          <button class="g" id="out" title="خروج">خروج</button>
+          <button class="g" id="out" title="غيّر الشيت">⚙️ الشيت</button>
         </div></header>
       <main>
         <div class="kpis">
@@ -531,11 +558,12 @@ h2{font-size:13pt;font-weight:700;margin:11mm 0 4mm;border-right:none;border-lef
           <div class="card"><h2>📦 إنتاجية الاستيدج <span>${esc(SHIFTS[key].label)} · Export ${esc((DATA.stageTotes || {}).at || '—')}</span></h2>
             <table><tr><th class="n">#</th><th>الاسم</th><th class="n">توتس</th><th class="n">قطع</th><th class="n">DS</th><th></th></tr>${gRows}</table></div>
         </div>
-        <p class="note">الأرقام بتتحدّث لما تدوس "🔄 حدّث كله" في سكريبت Minutes Central، وبعدها دوس "🔄 حدّث" هنا.</p>
+        <p class="note">الأرقام بتيجي من شيت DASH BOARD STAGE. بتتحدّث لما تدوس "🔄 حدّث كله" في سكريبت Minutes Central، وبعدها دوس "🔄 حدّث" هنا. اختار اليوم من القايمة علشان تشوف أيام قبل كده.</p>
       </main>`;
     $('sh').onchange = () => { LS('dash_shift', $('sh').value); render(); };
+    $('dt').onchange = () => { const d = $('dt').value; LS('dash_date', d); if (DATA.byDate[d]) { DATA.sort = { ...DATA.sort, date: d, jobs: DATA.byDate[d] }; render(); } };
     $('ref').onclick = load;
-    $('out').onclick = () => { LS('dash_key', null); showLogin(); };
+    $('out').onclick = () => { LS('dash_sheet', null); showLogin(); };
     const run = (b, fn) => async () => { b.disabled = true; try { await fn(); } catch (e) { status('خطأ: ' + e.message); } b.disabled = false; };
     $('p1').onclick = run($('p1'), async () => {
       if (!sf || !sf.jobs.length) return status('مفيش داتا سورتيشن للوردية دي');

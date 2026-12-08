@@ -1,46 +1,79 @@
 /**
- * CAIID01 Dashboard — مخزن الداتا (Google Apps Script)
- * السكريبت بتاع Minutes Central بيبعت الأرقام هنا (doPost)، والموقع بيقراها من هنا (doGet).
- * الداتا بتتحفظ في ملف JSON في Google Drive بتاعك، ومحدش يقدر يقراها أو يكتبها من غير المفتاح السري.
+ * CAIID01 Dashboard — بيكتب الأرقام في شيت "DASH BOARD STAGE"
  *
- * أول مرة: شغّل الدالة setup() مرة واحدة من فوق (Run) — هتطلعلك المفتاح السري في Execution log.
+ * الكود ده لازم يتحط جوه الشيت نفسه: Extensions ← Apps Script.
+ * سكريبت Minutes Central بيبعت الأرقام هنا (doPost)، والكود بيكتبها في التابات:
+ *   Summary        أرقام Staging وPending Staging ووقت التحديث (بتتكتب من جديد كل مرة)
+ *   Sort_Jobs      كل جوبة سورتيشن بالأسامي — بيمسح أيام التاريخ اللي اتبعت ويكتبه من جديد (التواريخ القديمة بتفضل = هيستوري)
+ *   Staging_Totes  كل توت في الاستيدج وقت آخر Export بالأسامي (بتتكتب من جديد كل مرة)
+ *
+ * الموقع بيقرا التابات دي مباشرة من الشيت.
  */
-const FILE_NAME = 'caiid01-dashboard-data.json';
-
-function setup() {
-  let k = PropertiesService.getScriptProperties().getProperty('KEY');
-  if (!k) {
-    k = Utilities.getUuid().replace(/-/g, '').slice(0, 20);
-    PropertiesService.getScriptProperties().setProperty('KEY', k);
-  }
-  file_();
-  Logger.log('المفتاح السري (KEY) = ' + k);
-}
-
-function key_() {
-  return PropertiesService.getScriptProperties().getProperty('KEY');
-}
-
-function file_() {
-  const it = DriveApp.getFilesByName(FILE_NAME);
-  return it.hasNext() ? it.next() : DriveApp.createFile(FILE_NAME, '{}', 'application/json');
-}
-
-function out_(obj) {
-  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
-}
-
-function doGet(e) {
-  if (!key_() || (e.parameter.key || '') !== key_()) return out_({ ok: false, error: 'bad key' });
-  return ContentService.createTextOutput(file_().getBlob().getDataAsString()).setMimeType(ContentService.MimeType.JSON);
-}
 
 function doPost(e) {
   let body;
   try { body = JSON.parse(e.postData.contents); } catch (err) { return out_({ ok: false, error: 'bad json' }); }
-  if (!key_() || body.key !== key_()) return out_({ ok: false, error: 'bad key' });
-  const data = body.data || {};
-  data.updatedAt = Utilities.formatDate(new Date(), 'Africa/Cairo', 'dd/MM/yyyy HH:mm');
-  file_().setContent(JSON.stringify(data));
-  return out_({ ok: true, updatedAt: data.updatedAt });
+  const KEY = PropertiesService.getScriptProperties().getProperty('KEY');
+  if (KEY && body.key !== KEY) return out_({ ok: false, error: 'bad key' });
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const d = body.data || {};
+    const now = Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd HH:mm');
+
+    // ---------- Sort_Jobs ----------
+    if (d.sort && d.sort.jobs && d.sort.jobs.length) {
+      const sh = ss.getSheetByName('Sort_Jobs');
+      const date = d.sort.dateIso || d.sort.date || '';
+      const last = sh.getLastRow();
+      if (last > 1) {
+        const dates = sh.getRange(2, 1, last - 1, 1).getDisplayValues();
+        for (let i = dates.length - 1; i >= 0; i--) if (dates[i][0] === date) sh.deleteRow(i + 2);
+      }
+      const rows = d.sort.jobs.map((j) => [date, j.id, j.login, j.pid, j.name, j.lead ? 'Y' : '', j.created, j.done,
+        j.units, j.shown, j.missing, j.totes, j.pallets, j.cont || '']);
+      const start = sh.getLastRow() + 1;
+      sh.getRange(start, 1, rows.length, 8).setNumberFormat('@'); // التاريخ والأوقات كنص
+      sh.getRange(start, 1, rows.length, rows[0].length).setValues(rows);
+    }
+
+    // ---------- Staging_Totes ----------
+    if (d.stageTotes && d.stageTotes.rows && d.stageTotes.rows.length) {
+      const sh = ss.getSheetByName('Staging_Totes');
+      if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).clearContent();
+      const at = d.stageTotes.at || now;
+      const rows = d.stageTotes.rows.map((r) => [at, r[0], r[2], r[1], r[7] ? 'Y' : '', r[3], r[4], r[5], r[6] || '', r[8] || '']);
+      sh.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
+    }
+
+    // ---------- Summary ----------
+    const st = d.stage || {};
+    const sum = [
+      ['updatedAt', now],
+      ['sortDate', (d.sort && (d.sort.dateIso || d.sort.date)) || ''],
+      ['sortScannedAt', (d.sort && d.sort.at) || ''],
+      ['stagingDate', st.date || ''],
+      ['stagingReadAt', st.at || ''],
+      ['relTotes', st.relTotes || ''], ['relQty', st.relQty || ''], ['relDs', st.relDs || ''],
+      ['penTotes', st.penTotes || ''], ['penQty', st.penQty || ''], ['penDs', st.penDs || ''],
+      ['exportAt', (d.stageTotes && d.stageTotes.at) || ''],
+    ];
+    const sh = ss.getSheetByName('Summary');
+    sh.getRange(2, 1, Math.max(sh.getLastRow(), 2), 2).clearContent();
+    sh.getRange(2, 1, sum.length, 2).setNumberFormat('@').setValues(sum);
+
+    return out_({ ok: true, updatedAt: now });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function doGet() {
+  return out_({ ok: true, msg: 'CAIID01 dashboard writer is running' });
+}
+
+function out_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }

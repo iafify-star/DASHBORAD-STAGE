@@ -266,7 +266,8 @@
       await sleep(800);
     }
     const cards = summaryCards();
-    const result = { at: new Date().toLocaleString('en-GB'), date: cards.date, cards, jobs };
+    const dateIso = new URLSearchParams(location.search).get('from') || '';
+    const result = { at: new Date().toLocaleString('en-GB'), date: cards.date, dateIso, cards, jobs };
     GM_setValue('lastSort', result);
     const tot = jobs.reduce((a, j) => a + j.units, 0);
     const cmp = cards.completed ? toNum(cards.completed[0]) : null;
@@ -655,7 +656,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
         if (st) GM_setValue('lastStage', st);
         try {
           const csv = await captureStagingExport();
-          const rows = parseStagingCsv(csv).map((t) => [t.login, t.qty, t.ds, t.at, t.loc]);
+          const rows = parseStagingCsv(csv).map((t) => [t.login, t.qty, t.ds, t.at, t.loc, t.tote]);
           GM_setValue('lastStageTotes', { at: new Date().toLocaleString('en-GB'), rows });
         } catch (e) { console.error(e); status('⚠ الاستيدج اتقرا بس الـ Export لأ: ' + e.message); }
         GM_setValue('job', null);
@@ -673,9 +674,9 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
 
   /* ===================== رفع الأرقام للموقع (Google Apps Script) ===================== */
   function syncSettings() {
-    const url = prompt('رابط الـ Web app بتاع Google Apps Script:', GM_getValue('syncUrl', ''));
+    const url = prompt('رابط الـ Web app بتاع Apps Script (اللي جوه شيت DASH BOARD STAGE):', GM_getValue('syncUrl', ''));
     if (url === null) return;
-    const key = prompt('المفتاح السري (KEY) اللي طلع من setup():', GM_getValue('syncKey', ''));
+    const key = prompt('المفتاح (KEY) — سيبه فاضي لو مش عامل مفتاح:', GM_getValue('syncKey', ''));
     if (key === null) return;
     const sheet = prompt('ID شيت الحضور (CAIID01 - Attendance) — الجزء اللي بين /d/ و /edit في اللينك:', GM_getValue('sheetId', SHEET_ID.startsWith('__') ? '' : SHEET_ID));
     if (sheet !== null && sheet.trim()) GM_setValue('sheetId', sheet.trim());
@@ -686,13 +687,13 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
   }
   function buildPayload() {
     const so = GM_getValue('lastSort', null), st = GM_getValue('lastStage', null), stt = GM_getValue('lastStageTotes', null);
-    const sort = so ? { ...so, jobs: so.jobs.map((j) => { const n = nameFor(j.login); return { ...j, name: n.name, pid: n.id, lead: !!EXTRA_NAMES[j.login.slice(0, 8).toUpperCase()] }; }) } : null;
-    const stageTotes = stt ? { at: stt.at, rows: stt.rows.map(([login, qty, ds, at, loc]) => { const n = nameFor(login); return [login, n.name, n.id, qty, ds, at, loc, !!EXTRA_NAMES[login.slice(0, 8).toUpperCase()]]; }) } : null;
+    const sort = so ? { ...so, cards: undefined, jobs: so.jobs.map((j) => { const n = nameFor(j.login); return { ...j, name: n.name, pid: n.id, lead: !!EXTRA_NAMES[j.login.slice(0, 8).toUpperCase()] }; }) } : null;
+    const stageTotes = stt ? { at: stt.at, rows: stt.rows.map(([login, qty, ds, at, loc, tote]) => { const n = nameFor(login); return [login, n.name, n.id, qty, ds, at, loc, !!EXTRA_NAMES[login.slice(0, 8).toUpperCase()], tote || '']; }) } : null;
     return { sort, stage: st, stageTotes };
   }
   function pushData() {
     const url = GM_getValue('syncUrl', ''), key = GM_getValue('syncKey', '');
-    if (!url || !key) { status('الموقع مش متربط — دوس "⚙️ ربط الموقع"'); return Promise.resolve(false); }
+    if (!url) { status('الموقع مش متربط — دوس "⚙️ ربط الموقع"'); return Promise.resolve(false); }
     status('☁️ برفع الأرقام للموقع...');
     return new Promise((res) => {
       GM_xmlhttpRequest({
@@ -701,7 +702,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
         onload: (r) => {
           let j = null; try { j = JSON.parse(r.responseText); } catch (e) {}
           if (j && j.ok) { status('☁️ اترفع للموقع ✔ ' + (j.updatedAt || '')); res(true); }
-          else { status('☁️ الرفع فشل: ' + ((j && j.error) || ('HTTP ' + r.status))); res(false); }
+          else { status('☁️ الرفع فشل: ' + ((j && j.error) || ('HTTP ' + r.status + (/<html/i.test(r.responseText || '') ? ' — غالبًا محتاج تسجّل دخول Google أو صلاحية الـ Web app' : '')))); res(false); }
         },
         onerror: () => { status('☁️ الرفع فشل (مفيش اتصال)'); res(false); },
         ontimeout: () => { status('☁️ الرفع فشل (وقت)'); res(false); },
