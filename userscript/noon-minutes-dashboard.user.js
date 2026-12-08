@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      2.7
+// @version      2.8
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js
@@ -657,11 +657,13 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const rows = parseCsv(text.replace(/^\ufeff+/, '').trim());
     const head = rows.shift().map((h) => h.replace(/^\ufeff+/, '').trim().toLowerCase());
     const ix = (n) => head.indexOf(n);
-    const I = { p: ix('pallet_barcode'), ds: ix('destination_warehouse'), q: ix('qty'), rel: ix('released_at'), age: ix('age_hours'), loc: ix('current_location') };
+    const I = { p: ix('pallet_barcode'), ds: ix('destination_warehouse'), q: ix('qty'), rel: ix('released_at'), age: ix('age_hours'), loc: ix('current_location'), st: ix('pallet_status') };
     if (I.p < 0 || I.q < 0) throw new Error('ده مش Export بتاع Pending Dispatch');
     const by = {};
     for (const r of rows) {
       if (!r[I.p]) continue;
+      if (I.rel >= 0 && !r[I.rel]) continue; // البالتات الجاهزة بس (اللي اتعملها Release)
+      if (I.st >= 0 && /dispatch|closed|cancel/i.test(r[I.st] || '')) continue;
       const a = (by[r[I.p]] ||= [r[I.p], r[I.ds] || '', DS_NAMES[r[I.ds]] || '', 0, 0, r[I.rel] || '', r[I.age] || '', r[I.loc] || '']);
       a[3] += +r[I.q] || 0; a[4]++;
     }
