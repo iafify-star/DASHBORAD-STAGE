@@ -1,18 +1,18 @@
 /* CAIID01 Dashboard — site (GitHub Pages)
-   الداتا مش متخزنة هنا. الموقع بيقرا من شيت DASH BOARD STAGE. */
+   No data is stored here; the site reads the DASH BOARD STAGE sheet. */
 (function () {
   'use strict';
   const EXTRA_NAMES = {}; // بيتملى من الشيت (عمود Lead)
   const MANAGER_NAME = 'Ibrahim Afify';
   const SHIFTS = {
-    all:     { label: 'كل اليوم', from: '00:00', to: '23:59' },
-    night:   { label: 'وردية الليل (1ص – 9ص)', from: '01:00', to: '08:59' },
-    morning: { label: 'وردية الصبح (9ص – 5م)', from: '09:00', to: '16:59' },
-    evening: { label: 'وردية المسا (5م – 1ص)', from: '17:00', to: '00:59' },
-    custom:  { label: '⏱️ وقت مخصص', from: '00:00', to: '23:59' },
+    all:     { label: 'All day', from: '00:00', to: '23:59' },
+    night:   { label: 'Night shift (1am–9am)', from: '01:00', to: '08:59' },
+    morning: { label: 'Morning shift (9am–5pm)', from: '09:00', to: '16:59' },
+    evening: { label: 'Evening shift (5pm–1am)', from: '17:00', to: '00:59' },
+    custom:  { label: '⏱️ Custom time', from: '00:00', to: '23:59' },
   };
   try { SHIFTS.custom.from = localStorage.getItem('dash_cf') || '00:00'; SHIFTS.custom.to = localStorage.getItem('dash_ct') || '23:59'; } catch (e) {}
-  const shiftLabel = (k) => k === 'custom' ? `من ${SHIFTS.custom.from} لـ ${SHIFTS.custom.to}` : SHIFTS[k].label;
+  const shiftLabel = (k) => k === 'custom' ? `${SHIFTS.custom.from} – ${SHIFTS.custom.to}` : SHIFTS[k].label;
   const DS_NAMES = {
     CAIDS09: 'Fifth Settlement - 1st District', CAIDS10: 'First Settlement - El Banafseg', CAIDS11: 'New Cairo - One Golden SQ',
     CAIDS12: 'Sheikh Zayed', CAIDS13: 'Nasr City - 9th District', CAIDS14: 'Dokki', CAIDS15: '6th of October', CAIDS16: 'Haram',
@@ -69,7 +69,7 @@ body{font-family:Tahoma,'Segoe UI',Arial,sans-serif;color:#0B0B0F;background:#ff
 .hero{background:#F1E02E;padding:8mm 12mm 15mm;position:relative}
 .top{display:flex;justify-content:space-between;align-items:center}
 .logo{height:19mm;border-radius:2mm}
-.date{text-align:left;font-size:10pt;font-weight:bold;line-height:1.7}
+.date{text-align:right;font-size:10pt;font-weight:bold;line-height:1.7}
 .pill{display:inline-block;background:#0B0B0F;color:#F1E02E;padding:1mm 3.5mm;border-radius:20mm;font-size:9pt}
 h1{font-size:30pt;margin-top:2mm}
 h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inline-block;transform:rotate(-1.5deg)}
@@ -105,7 +105,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
 .row.first{background:#FFF9C9;border:.5mm solid #F1E02E}
 .rk{width:9mm;height:9mm;border-radius:50%;background:#0B0B0F;color:#F1E02E;display:flex;align-items:center;justify-content:center;font-size:14pt;flex:none}
 .row.first .rk{background:#DB3332;color:#fff}
-.who{width:100mm;flex:none}.nm{font-size:9.5pt;font-weight:bold;text-align:right;white-space:nowrap}
+.who{width:100mm;flex:none}.nm{font-size:9.5pt;font-weight:bold;text-align:left;white-space:nowrap}
 .meta{font-size:7.5pt;color:#666;margin-top:.5mm}
 .chips{margin-top:1mm;display:flex;flex-wrap:wrap;gap:1.2mm}
 .chip{font-size:6.5pt;background:#fff;border:.3mm solid #ddd;border-radius:5mm;padding:.3mm 2mm;color:#333}
@@ -113,8 +113,8 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
 .fill{height:100%;background:linear-gradient(270deg,#F1E02E,#F7C600);border-radius:3mm}
 .row.first .fill{background:linear-gradient(270deg,#DB3332,#F0653B)}
 .share{font-size:7.5pt;color:#666;margin-top:1mm;font-weight:bold}
-.qty{width:24mm;text-align:left;font-size:21pt;flex:none}
-.printbar{position:fixed;top:10px;left:10px;z-index:9}
+.qty{width:24mm;text-align:right;font-size:21pt;flex:none}
+.printbar{position:fixed;top:10px;right:10px;z-index:9}
 .printbar button{background:#DB3332;color:#fff;border:0;border-radius:8px;padding:10px 16px;font:bold 14px Tahoma;cursor:pointer;margin-left:6px}
 @media print{.printbar{display:none}}
 `;
@@ -131,54 +131,54 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const bigName = bigJob ? (people.find((p) => p.login === bigJob.login) || nameFor(bigJob.login)).name : '';
     const clean = res.jobs.filter((j) => !j.missing).length;
     const short = (n) => n.split(' ').slice(0, 2).join(' ');
-    const medals = ['🥇', '🥈', '🥉'], titles = ['بطل الوردية', 'المركز التاني', 'المركز التالت'];
+    const medals = ['🥇', '🥈', '🥉'], titles = ['Shift champion', '2nd place', '3rd place'];
     const pod = (i) => {
       const p = people[i]; if (!p) return '<div class="pod"></div>';
       return `<div class="pod pod${i + 1}"><div class="medal">${medals[i]}</div><div class="pt">${titles[i]}</div>
         <div class="pn" dir="ltr">${esc(short(p.name))}</div><div class="pid" dir="ltr">${esc(p.id)}</div>
-        <div class="pq" dir="ltr">${fmt(p.units)}</div><div class="pu">قطعة · ${p.jobs.length} جوبة · ${p.totes} توت</div>
+        <div class="pq" dir="ltr">${fmt(p.units)}</div><div class="pu">units · ${p.jobs.length} jobs · ${p.totes} totes</div>
         <div class="step"><span dir="ltr">#${i + 1}</span></div></div>`;
     };
     const rows = people.map((p, i) => `
       <div class="row ${i === 0 ? 'first' : ''}">
         <div class="rk" dir="ltr">${i + 1}</div>
         <div class="who"><div class="nm" dir="ltr">${esc(p.name)}</div>
-          <div class="meta"><span dir="ltr">${esc(p.id)}</span> · ${p.jobs.length} جوبة · ${p.totes} توت${p.missing ? ` · <b style="color:#DB3332">ميسينج ${p.missing}</b>` : ''}</div>
+          <div class="meta"><span dir="ltr">${esc(p.id)}</span> · ${p.jobs.length} jobs · ${p.totes} totes${p.missing ? ` · <b style="color:#DB3332">missing ${p.missing}</b>` : ''}</div>
           <div class="chips">${p.jobs.sort((a, b) => a.created.localeCompare(b.created)).map((j) => `<span class="chip" dir="ltr"><b>${fmt(j.units)}</b> · ${j.created}→${j.done}</span>`).join('')}</div></div>
         <div class="barcol"><div class="bar"><div class="fill" style="width:${(p.units / top * 100).toFixed(1)}%"></div></div>
-          <div class="share">${(p.units / (T || 1) * 100).toFixed(0)}% من شغل الوردية</div></div>
+          <div class="share">${(p.units / (T || 1) * 100).toFixed(0)}% of shift work</div></div>
         <div class="qty" dir="ltr">${fmt(p.units)}</div>
       </div>`).join('');
     const unver = res.jobs.filter((j) => j.unverified).length;
-    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>Sortation Heroes ${esc(res.date)}</title><style>${HEROES_CSS}</style></head><body>
-<div class="printbar"><button onclick="print()">🖨️ اطبع / احفظ PDF</button></div>
+    return `<!DOCTYPE html><html lang="en" dir="ltr"><head><meta charset="utf-8"><title>Sortation Heroes ${esc(res.date)}</title><style>${HEROES_CSS}</style></head><body>
+<div class="printbar"><button onclick="print()">🖨️ Print / Save PDF</button></div>
 <div class="page">
   <div class="hero"><div class="top"><img class="logo" src="${LOGO}">
     <div class="date"><span class="pill">CAIID01 · ${esc(res.shiftLabel || 'Sortation')}</span><br><span dir="ltr">${esc(res.date)}</span></div></div>
-    <h1>أبطال <span class="hl">السورتيشن</span> 🔥</h1>
-    <div class="sub">مين كسّر الدنيا؟ دي نتيجة سحبة السورتيشن — آخر جوبة اتقفلت الساعة ${lastDone}</div></div>
+    <h1>Sortation <span class="hl">Heroes</span> 🔥</h1>
+    <div class="sub">Who smashed it? Sortation results — last job closed at ${lastDone}</div></div>
   <div class="kpis">
-    <div class="kpi red"><div class="kl">قطع اتسورتت</div><div class="kv">${fmt(T)}</div></div>
-    <div class="kpi"><div class="kl">جوبات اتقفلت</div><div class="kv">${JOBS}</div></div>
-    <div class="kpi"><div class="kl">توتس</div><div class="kv">${fmt(TOTES)}</div></div>
-    <div class="kpi"><div class="kl">أبطال على الخط</div><div class="kv">${people.length}</div></div>
+    <div class="kpi red"><div class="kl">Units sorted</div><div class="kv">${fmt(T)}</div></div>
+    <div class="kpi"><div class="kl">Jobs closed</div><div class="kv">${JOBS}</div></div>
+    <div class="kpi"><div class="kl">Totes</div><div class="kv">${fmt(TOTES)}</div></div>
+    <div class="kpi"><div class="kl">Heroes on the line</div><div class="kv">${people.length}</div></div>
   </div>
   <div class="podium">${pod(1)}${pod(0)}${pod(2)}</div><div class="base"></div>
-  <div class="sec">⚡ لقطات الوردية</div>
+  <div class="sec">⚡ Shift highlights</div>
   <div class="hls">
-    <div class="hl1"><div class="hk">أكتر واحد قفل جوبات</div><div class="hv">${mostJobs ? mostJobs.jobs.length : 0}</div><div class="hn" dir="ltr">${mostJobs ? esc(short(mostJobs.name)) : ''}</div></div>
-    <div class="hl1"><div class="hk">أكبر جوبة في الوردية</div><div class="hv">${bigJob ? fmt(bigJob.units) : 0}</div><div class="hn" dir="ltr">${esc(short(bigName))}</div></div>
-    <div class="hl1 star"><div class="hk">جوبات من غير ميسينج</div><div class="hv" dir="ltr">${clean}/${res.jobs.length}</div><div class="hn">${MISS ? 'ميسينج ' + MISS + ' قطعة' : 'صفر ميسينج 👌'}</div></div>
+    <div class="hl1"><div class="hk">Most jobs closed</div><div class="hv">${mostJobs ? mostJobs.jobs.length : 0}</div><div class="hn" dir="ltr">${mostJobs ? esc(short(mostJobs.name)) : ''}</div></div>
+    <div class="hl1"><div class="hk">Biggest job of the shift</div><div class="hv">${bigJob ? fmt(bigJob.units) : 0}</div><div class="hn" dir="ltr">${esc(short(bigName))}</div></div>
+    <div class="hl1 star"><div class="hk">Jobs with no missing</div><div class="hv" dir="ltr">${clean}/${res.jobs.length}</div><div class="hn">${MISS ? 'Missing ' + MISS + ' units' : 'Zero missing 👌'}</div></div>
   </div>
-  <div class="cta"><div class="em">🚀</div><div><div class="t1">كل قطعة بتتسورت صح = طلب بيوصل للعميل في دقايق</div>
-    <div class="t2">شكرًا لكل واحد في الفريق 💪 الوردية الجاية نكسر الرقم ده — مين هيطلع على المنصة؟</div></div></div>
-  <div class="foot"><span>صفحة 1 — الترتيب الكامل في الصفحة الجاية</span><span dir="ltr">Generated ${esc(res.at)}</span></div>
+  <div class="cta"><div class="em">🚀</div><div><div class="t1">Every unit sorted right = an order delivered in minutes</div>
+    <div class="t2">Thank you, team 💪 Next shift we beat this number — who makes the podium?</div></div></div>
+  <div class="foot"><span>Page 1 — full ranking on the next page</span><span dir="ltr">Generated ${esc(res.at)}</span></div>
 </div>
 <div class="page">
-  <div class="hero2"><img src="${LOGO}" style="height:15mm;border-radius:2mm"><div><div class="h2t">🏆 الترتيب الكامل</div>
-    <div class="h2s">الأرقام محسوبة من تفاصيل Picking Container لكل جوبة${unver ? ` — ⚠ ${unver} جوبة متحسبتش من الكونتينر` : ''}</div></div></div>
+  <div class="hero2"><img src="${LOGO}" style="height:15mm;border-radius:2mm"><div><div class="h2t">🏆 Full ranking</div>
+    <div class="h2s">Units counted from each job's Picking Container${unver ? ` — ⚠ ${unver} jobs not verified from the container` : ''}</div></div></div>
   <div class="board">${rows}</div>
-  <div class="foot" style="margin-top:auto"><span>المصدر: Minutes Central (Sorting · Picking Container) + شيت CAIID01 - Attendance</span><span dir="ltr">Generated ${esc(res.at)}</span></div>
+  <div class="foot" style="margin-top:auto"><span>Source: Minutes Central (Sorting · Picking Container) + CAIID01 Attendance sheet</span><span dir="ltr">Generated ${esc(res.at)}</span></div>
 </div></body></html>`;
   }
 
@@ -195,54 +195,54 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const bigName = bigJob ? (people.find((p) => p.login === bigJob.login) || nameFor(bigJob.login)).name : '';
     const clean = res.jobs.filter((j) => !j.missing).length;
     const short = (n) => n.split(' ').slice(0, 2).join(' ');
-    const medals = ['🥇', '🥈', '🥉'], titles = ['بطل الوردية', 'المركز التاني', 'المركز التالت'];
+    const medals = ['🥇', '🥈', '🥉'], titles = ['Shift champion', '2nd place', '3rd place'];
     const pod = (i) => {
       const p = people[i]; if (!p) return '<div class="pod"></div>';
       return `<div class="pod pod${i + 1}"><div class="medal">${medals[i]}</div><div class="pt">${titles[i]}</div>
         <div class="pn" dir="ltr">${esc(short(p.name))}</div><div class="pid" dir="ltr">${esc(p.id)}</div>
-        <div class="pq" dir="ltr">${fmt(p.units)}</div><div class="pu">قطعة · ${p.jobs.length} جوبة · ${p.totes} توت</div>
+        <div class="pq" dir="ltr">${fmt(p.units)}</div><div class="pu">units · ${p.jobs.length} jobs · ${p.totes} totes</div>
         <div class="step"><span dir="ltr">#${i + 1}</span></div></div>`;
     };
     const rows = people.map((p, i) => `
       <div class="row ${i === 0 ? 'first' : ''}">
         <div class="rk" dir="ltr">${i + 1}</div>
         <div class="who"><div class="nm" dir="ltr">${esc(p.name)}</div>
-          <div class="meta"><span dir="ltr">${esc(p.id)}</span> · ${p.jobs.length} جوبة · ${p.totes} توت${p.missing ? ` · <b style="color:#DB3332">ميسينج ${p.missing}</b>` : ''}</div>
+          <div class="meta"><span dir="ltr">${esc(p.id)}</span> · ${p.jobs.length} jobs · ${p.totes} totes${p.missing ? ` · <b style="color:#DB3332">missing ${p.missing}</b>` : ''}</div>
           <div class="chips">${p.jobs.sort((a, b) => a.created.localeCompare(b.created)).map((j) => `<span class="chip" dir="ltr"><b>${fmt(j.units)}</b> · ${j.created}→${j.done}</span>`).join('')}</div></div>
         <div class="barcol"><div class="bar"><div class="fill" style="width:${(p.units / top * 100).toFixed(1)}%"></div></div>
-          <div class="share">${(p.units / (T || 1) * 100).toFixed(0)}% من شغل الوردية</div></div>
+          <div class="share">${(p.units / (T || 1) * 100).toFixed(0)}% of shift work</div></div>
         <div class="qty" dir="ltr">${fmt(p.units)}</div>
       </div>`).join('');
     const unver = res.jobs.filter((j) => j.unverified).length;
-    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>Sortation Heroes ${esc(res.date)}</title><style>${HEROES_CSS}</style></head><body>
-<div class="printbar"><button onclick="print()">🖨️ اطبع / احفظ PDF</button></div>
+    return `<!DOCTYPE html><html lang="en" dir="ltr"><head><meta charset="utf-8"><title>Sortation Heroes ${esc(res.date)}</title><style>${HEROES_CSS}</style></head><body>
+<div class="printbar"><button onclick="print()">🖨️ Print / Save PDF</button></div>
 <div class="page">
   <div class="hero"><div class="top"><img class="logo" src="${LOGO}">
     <div class="date"><span class="pill">CAIID01 · ${esc(res.shiftLabel || 'Sortation')}</span><br><span dir="ltr">${esc(res.date)}</span></div></div>
-    <h1>أبطال <span class="hl">السورتيشن</span> 🔥</h1>
-    <div class="sub">مين كسّر الدنيا؟ دي نتيجة سحبة السورتيشن — آخر جوبة اتقفلت الساعة ${lastDone}</div></div>
+    <h1>Sortation <span class="hl">Heroes</span> 🔥</h1>
+    <div class="sub">Who smashed it? Sortation results — last job closed at ${lastDone}</div></div>
   <div class="kpis">
-    <div class="kpi red"><div class="kl">قطع اتسورتت</div><div class="kv">${fmt(T)}</div></div>
-    <div class="kpi"><div class="kl">جوبات اتقفلت</div><div class="kv">${JOBS}</div></div>
-    <div class="kpi"><div class="kl">توتس</div><div class="kv">${fmt(TOTES)}</div></div>
-    <div class="kpi"><div class="kl">أبطال على الخط</div><div class="kv">${people.length}</div></div>
+    <div class="kpi red"><div class="kl">Units sorted</div><div class="kv">${fmt(T)}</div></div>
+    <div class="kpi"><div class="kl">Jobs closed</div><div class="kv">${JOBS}</div></div>
+    <div class="kpi"><div class="kl">Totes</div><div class="kv">${fmt(TOTES)}</div></div>
+    <div class="kpi"><div class="kl">Heroes on the line</div><div class="kv">${people.length}</div></div>
   </div>
   <div class="podium">${pod(1)}${pod(0)}${pod(2)}</div><div class="base"></div>
-  <div class="sec">⚡ لقطات الوردية</div>
+  <div class="sec">⚡ Shift highlights</div>
   <div class="hls">
-    <div class="hl1"><div class="hk">أكتر واحد قفل جوبات</div><div class="hv">${mostJobs ? mostJobs.jobs.length : 0}</div><div class="hn" dir="ltr">${mostJobs ? esc(short(mostJobs.name)) : ''}</div></div>
-    <div class="hl1"><div class="hk">أكبر جوبة في الوردية</div><div class="hv">${bigJob ? fmt(bigJob.units) : 0}</div><div class="hn" dir="ltr">${esc(short(bigName))}</div></div>
-    <div class="hl1 star"><div class="hk">جوبات من غير ميسينج</div><div class="hv" dir="ltr">${clean}/${res.jobs.length}</div><div class="hn">${MISS ? 'ميسينج ' + MISS + ' قطعة' : 'صفر ميسينج 👌'}</div></div>
+    <div class="hl1"><div class="hk">Most jobs closed</div><div class="hv">${mostJobs ? mostJobs.jobs.length : 0}</div><div class="hn" dir="ltr">${mostJobs ? esc(short(mostJobs.name)) : ''}</div></div>
+    <div class="hl1"><div class="hk">Biggest job of the shift</div><div class="hv">${bigJob ? fmt(bigJob.units) : 0}</div><div class="hn" dir="ltr">${esc(short(bigName))}</div></div>
+    <div class="hl1 star"><div class="hk">Jobs with no missing</div><div class="hv" dir="ltr">${clean}/${res.jobs.length}</div><div class="hn">${MISS ? 'Missing ' + MISS + ' units' : 'Zero missing 👌'}</div></div>
   </div>
-  <div class="cta"><div class="em">🚀</div><div><div class="t1">كل قطعة بتتسورت صح = طلب بيوصل للعميل في دقايق</div>
-    <div class="t2">شكرًا لكل واحد في الفريق 💪 الوردية الجاية نكسر الرقم ده — مين هيطلع على المنصة؟</div></div></div>
-  <div class="foot"><span>صفحة 1 — الترتيب الكامل في الصفحة الجاية</span><span dir="ltr">Generated ${esc(res.at)}</span></div>
+  <div class="cta"><div class="em">🚀</div><div><div class="t1">Every unit sorted right = an order delivered in minutes</div>
+    <div class="t2">Thank you, team 💪 Next shift we beat this number — who makes the podium?</div></div></div>
+  <div class="foot"><span>Page 1 — full ranking on the next page</span><span dir="ltr">Generated ${esc(res.at)}</span></div>
 </div>
 <div class="page">
-  <div class="hero2"><img src="${LOGO}" style="height:15mm;border-radius:2mm"><div><div class="h2t">🏆 الترتيب الكامل</div>
-    <div class="h2s">الأرقام محسوبة من تفاصيل Picking Container لكل جوبة${unver ? ` — ⚠ ${unver} جوبة متحسبتش من الكونتينر` : ''}</div></div></div>
+  <div class="hero2"><img src="${LOGO}" style="height:15mm;border-radius:2mm"><div><div class="h2t">🏆 Full ranking</div>
+    <div class="h2s">Units counted from each job's Picking Container${unver ? ` — ⚠ ${unver} jobs not verified from the container` : ''}</div></div></div>
   <div class="board">${rows}</div>
-  <div class="foot" style="margin-top:auto"><span>المصدر: Minutes Central (Sorting · Picking Container) + شيت CAIID01 - Attendance</span><span dir="ltr">Generated ${esc(res.at)}</span></div>
+  <div class="foot" style="margin-top:auto"><span>Source: Minutes Central (Sorting · Picking Container) + CAIID01 Attendance sheet</span><span dir="ltr">Generated ${esc(res.at)}</span></div>
 </div></body></html>`;
   }
 
@@ -264,7 +264,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
 
   function openHtml(html) {
     const w = window.open('', '_blank');
-    if (!w) { status('المتصفح منع النافذة — اسمح بالـ Pop-ups للموقع'); return; }
+    if (!w) { status('The browser blocked the window — allow pop-ups for this site'); return; }
     w.document.open(); w.document.write(html); w.document.close();
   }
 
@@ -304,7 +304,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     if (!pages.length) pages = [doc.body];
     const canvases = [];
     for (let i = 0; i < pages.length; i++) {
-      status(`بعمل الـ PDF... صفحة ${i + 1} من ${pages.length}`);
+      status(`Building PDF... page ${i + 1} of ${pages.length}`);
       const el = pages[i], top = el.getBoundingClientRect().top;
       // أماكن ينفع نقطع عندها الصفحة من غير ما نقطع سطر في النص
       const breaks = new Set();
@@ -321,8 +321,8 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
 
   async function downloadPdf(html, filename) {
     const JsPDF = (window.jspdf && window.jspdf.jsPDF) || (typeof jspdf !== 'undefined' && jspdf.jsPDF);
-    if (!JsPDF) { status('مكتبة الـ PDF ما اتحمّلتش — هفتح التقرير وتحفظه بالطباعة'); openHtml(html); return; }
-    status('بعمل الـ PDF...');
+    if (!JsPDF) { status('PDF library did not load — opening the report to print instead'); openHtml(html); return; }
+    status('Building PDF...');
     try {
       const canvases = await renderPages(html);
       const pdf = new JsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
@@ -353,10 +353,10 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
         }
       }
       pdf.save(filename);
-      status(`نزل ✔ ${filename}`);
+      status(`Downloaded ✔ ${filename}`);
     } catch (e) {
       console.error(e);
-      status('مقدرتش أعمل PDF (' + e.message + ') — هفتح التقرير وتحفظه بالطباعة');
+      status('Could not build PDF (' + e.message + ') — opening the report to print instead');
       openHtml(html);
     }
   }
@@ -381,21 +381,21 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const mostQty = [...crew].sort((a, b) => b.qty - a.qty)[0];
     const date = (totes.map((t) => t.at).sort().pop() || '').slice(0, 10);
     const short = (n) => n.split(' ').slice(0, 2).join(' ');
-    const medals = ['🥇', '🥈', '🥉'], titles = ['بطل الاستيدج', 'المركز التاني', 'المركز التالت'];
+    const medals = ['🥇', '🥈', '🥉'], titles = ['Staging champion', '2nd place', '3rd place'];
     const pod = (i) => {
       const p = crew[i]; if (!p) return '<div class="pod"></div>';
       return `<div class="pod pod${i + 1}"><div class="medal">${medals[i]}</div><div class="pt">${titles[i]}</div>
         <div class="pn" dir="ltr">${esc(short(p.name))}</div><div class="pid" dir="ltr">${esc(p.id)}</div>
-        <div class="pq" dir="ltr">${fmt(p.totes)}</div><div class="pu">توت · ${fmt(p.qty)} قطعة · ${p.ds.size} DS</div>
+        <div class="pq" dir="ltr">${fmt(p.totes)}</div><div class="pu">totes · ${fmt(p.qty)} units · ${p.ds.size} DS</div>
         <div class="step"><span dir="ltr">#${i + 1}</span></div></div>`;
     };
     const rows = crew.map((p, i) => `
       <div class="row ${i === 0 ? 'first' : ''}">
         <div class="rk" dir="ltr">${i + 1}</div>
         <div class="who"><div class="nm" dir="ltr">${esc(p.name)}</div>
-          <div class="meta"><span dir="ltr">${esc(p.id)}</span> · ${fmt(p.qty)} قطعة · ${p.ds.size} دارك ستور · من <span dir="ltr">${p.first.slice(11, 16)}</span> لـ <span dir="ltr">${p.last.slice(11, 16)}</span></div></div>
+          <div class="meta"><span dir="ltr">${esc(p.id)}</span> · ${fmt(p.qty)} units · ${p.ds.size} dark stores · ${p.first.slice(11, 16)} – ${p.last.slice(11, 16)}</div></div>
         <div class="barcol"><div class="bar"><div class="fill" style="width:${(p.totes / top * 100).toFixed(1)}%"></div></div>
-          <div class="share">${(p.totes / (TT || 1) * 100).toFixed(0)}% من توتس الوردية</div></div>
+          <div class="share">${(p.totes / (TT || 1) * 100).toFixed(0)}% of shift totes</div></div>
         <div class="qty" dir="ltr">${fmt(p.totes)}</div>
       </div>`).join('');
     const maxH = Math.max(1, ...Object.values(hours));
@@ -404,38 +404,38 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
         <div style="font-size:8pt;font-weight:bold">${hours[h]}</div>
         <div style="width:60%;height:${(hours[h] / maxH * 100).toFixed(0)}%;background:${h === peak[0] ? '#DB3332' : '#0B0B0F'};border-radius:2mm 2mm 0 0"></div>
         <div style="font-size:7.5pt;color:#666;margin-top:1mm" dir="ltr">${h}:00</div></div>`).join('');
-    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>Staging Heroes ${esc(date)}</title><style>${HEROES_CSS}
+    return `<!DOCTYPE html><html lang="en" dir="ltr"><head><meta charset="utf-8"><title>Staging Heroes ${esc(date)}</title><style>${HEROES_CSS}
 .who{width:110mm}</style></head><body>
-<div class="printbar"><button onclick="print()">🖨️ اطبع / احفظ PDF</button></div>
+<div class="printbar"><button onclick="print()">🖨️ Print / Save PDF</button></div>
 <div class="page">
   <div class="hero"><div class="top"><img class="logo" src="${LOGO}">
     <div class="date"><span class="pill">CAIID01 · ${esc(label)}</span><br><span dir="ltr">${esc(date)}</span></div></div>
-    <h1>أبطال <span class="hl">الاستيدج</span> 💪</h1>
-    <div class="sub">مين شال الوردية على كتافه؟ عدد التوتس اللي كل واحد عملها استيدج</div></div>
+    <h1>Staging <span class="hl">Heroes</span> 💪</h1>
+    <div class="sub">Who carried the shift? Totes staged per person</div></div>
   <div class="kpis">
-    <div class="kpi red"><div class="kl">توتس اتعملت استيدج</div><div class="kv">${fmt(TT)}</div></div>
-    <div class="kpi"><div class="kl">قطع</div><div class="kv">${fmt(TQ)}</div></div>
-    <div class="kpi"><div class="kl">دارك ستورز</div><div class="kv">${DS}</div></div>
-    <div class="kpi"><div class="kl">أبطال على الخط</div><div class="kv">${crew.length}</div></div>
+    <div class="kpi red"><div class="kl">Totes staged</div><div class="kv">${fmt(TT)}</div></div>
+    <div class="kpi"><div class="kl">Units</div><div class="kv">${fmt(TQ)}</div></div>
+    <div class="kpi"><div class="kl">Dark stores</div><div class="kv">${DS}</div></div>
+    <div class="kpi"><div class="kl">Heroes on the line</div><div class="kv">${crew.length}</div></div>
   </div>
   <div class="podium">${pod(1)}${pod(0)}${pod(2)}</div><div class="base"></div>
-  <div class="sec">⚡ لقطات الوردية</div>
+  <div class="sec">⚡ Shift highlights</div>
   <div class="hls">
-    <div class="hl1"><div class="hk">أكتر واحد في القطع</div><div class="hv" dir="ltr">${mostQty ? fmt(mostQty.qty) : 0}</div><div class="hn" dir="ltr">${mostQty ? esc(short(mostQty.name)) : ''}</div></div>
-    <div class="hl1"><div class="hk">غطّى أكتر دارك ستورز</div><div class="hv">${mostDs ? mostDs.ds.size : 0}</div><div class="hn" dir="ltr">${mostDs ? esc(short(mostDs.name)) : ''}</div></div>
-    <div class="hl1 star"><div class="hk">ساعة الذروة</div><div class="hv" dir="ltr">${peak[0]}:00</div><div class="hn">${peak[1]} توت في ساعة واحدة 🔥</div></div>
+    <div class="hl1"><div class="hk">Most units</div><div class="hv" dir="ltr">${mostQty ? fmt(mostQty.qty) : 0}</div><div class="hn" dir="ltr">${mostQty ? esc(short(mostQty.name)) : ''}</div></div>
+    <div class="hl1"><div class="hk">Most dark stores covered</div><div class="hv">${mostDs ? mostDs.ds.size : 0}</div><div class="hn" dir="ltr">${mostDs ? esc(short(mostDs.name)) : ''}</div></div>
+    <div class="hl1 star"><div class="hk">Peak hour</div><div class="hv" dir="ltr">${peak[0]}:00</div><div class="hn">${peak[1]} totes in one hour 🔥</div></div>
   </div>
-  <div class="sec">⏱️ التوتس بالساعة</div>
+  <div class="sec">⏱️ Totes per hour</div>
   <div style="display:flex;gap:2mm;height:30mm;margin:0 12mm;border-bottom:.6mm solid #0B0B0F;align-items:flex-end">${hourBars}</div>
-  <div class="cta"><div class="em">🚀</div><div><div class="t1">كل توت في مكانه الصح = طلب بيخرج في معاده</div>
-    <div class="t2">شكرًا لكل واحد في الاستيدج 💪 الوردية الجاية نكسر الرقم ده — مين هيطلع على المنصة؟</div></div></div>
-  <div class="foot"><span>صفحة 1 — الترتيب الكامل في الصفحة الجاية</span><span dir="ltr">${esc(fileName)}</span></div>
+  <div class="cta"><div class="em">🚀</div><div><div class="t1">Every tote in the right place = an order out on time</div>
+    <div class="t2">Thank you, staging team 💪 Next shift we beat this number — who makes the podium?</div></div></div>
+  <div class="foot"><span>Page 1 — full ranking on the next page</span><span dir="ltr">${esc(fileName)}</span></div>
 </div>
 <div class="page">
-  <div class="hero2"><img src="${LOGO}" style="height:15mm;border-radius:2mm"><div><div class="h2t">🏆 ترتيب الاستيدج</div>
-    <div class="h2s">مترتب بعدد التوتس — من ملف Export بتاع صفحة Staging (التوتس اللي في الاستيدج وقت السحبة)</div></div></div>
+  <div class="hero2"><img src="${LOGO}" style="height:15mm;border-radius:2mm"><div><div class="h2t">🏆 Staging ranking</div>
+    <div class="h2s">Ranked by totes — from the Staging page export (totes on staging at read time)</div></div></div>
   <div class="board">${rows}</div>
-  <div class="foot" style="margin-top:auto"><span>المصدر: Minutes Central (Outbound › Staging · Export) + شيت CAIID01 - Attendance</span><span dir="ltr">Generated ${esc(new Date().toLocaleString('en-GB'))}</span></div>
+  <div class="foot" style="margin-top:auto"><span>Source: Minutes Central (Outbound › Staging · Export) + CAIID01 Attendance sheet</span><span dir="ltr">Generated ${esc(new Date().toLocaleString('en-GB'))}</span></div>
 </div></body></html>`;
   }
 
@@ -545,17 +545,17 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
 
   const sheetIdOf = (s) => { const m = String(s || '').match(/\/d\/([a-zA-Z0-9_-]{20,})/); return m ? m[1] : String(s || '').trim(); };
   function showLogin(err) {
-    $('app').innerHTML = `<div class="login"><img src="${LOGO}"><h1>داش بورد CAIID01</h1>
-      <p>حط لينك شيت DASH BOARD STAGE (مرة واحدة بس على الجهاز ده)</p>
+    $('app').innerHTML = `<div class="login"><img src="${LOGO}"><h1>CAIID01 Dashboard</h1>
+      <p>Paste the DASH BOARD STAGE sheet link (once per device)</p>
       <input id="sheet" placeholder="https://docs.google.com/spreadsheets/d/..." value="${esc(LS('dash_sheet') || CFG.SHEET || '')}">
-      <button id="go">دخول</button><div class="err">${esc(err || '')}</div></div>`;
+      <button id="go">Open</button><div class="err">${esc(err || '')}</div></div>`;
     $('go').onclick = () => { LS('dash_sheet', sheetIdOf($('sheet').value)); load(); };
   }
   async function tab(id, name) {
     const r = await fetch(`https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(name)}&t=${Date.now()}`);
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const t = await r.text();
-    if (/<html/i.test(t.slice(0, 300))) throw new Error('الشيت مش متاح للقراية — لازم يبقى "Anyone with the link"');
+    if (/<html/i.test(t.slice(0, 300))) throw new Error('The sheet is not readable — share it as "Anyone with the link"');
     const rows = parseCsv(t.trim()).filter((x) => x.some((c) => c !== ''));
     const head = rows.shift() || [];
     return rows.map((r) => Object.fromEntries(head.map((h, i) => [h.trim(), (r[i] || '').trim()])));
@@ -567,7 +567,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
   async function load() {
     const id = LS('dash_sheet') || sheetIdOf(CFG.SHEET);
     if (!id) return showLogin();
-    $('app').innerHTML = '<div class="loading">بحمّل الأرقام من الشيت...</div>';
+    $('app').innerHTML = '<div class="loading">Loading data from the sheet...</div>';
     try {
       const [sum, jobs, totes, disp] = await Promise.all([tab(id, 'Summary'), tab(id, 'Sort_Jobs'), tab(id, 'Staging_Totes'), tab(id, 'Dispatch_Pallets').catch(() => [])]);
       const S = Object.fromEntries(sum.map((r) => [r.Key, r.Value]));
@@ -596,14 +596,14 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       for (const d of dates) for (const jb of byDate[d]) { NAMES[jb.login] = { id: jb.pid, name: jb.name, found: true }; if (jb.lead) EXTRA_NAMES[jb.login.slice(0, 8).toUpperCase()] = jb.name; }
       for (const t of DATA.stageTotes.rows) { NAMES[t[0]] = { id: t[2], name: t[1], found: true }; if (t[7]) EXTRA_NAMES[t[0].slice(0, 8).toUpperCase()] = t[1]; }
       render();
-    } catch (e) { showLogin('مقدرتش أقرا الشيت: ' + e.message); }
+    } catch (e) { showLogin('Could not read the sheet: ' + e.message); }
   }
 
   const toMin = (hm) => { const m = String(hm || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
   const durOf = (j) => { const s = toMin(j.created), e = toMin(j.done); if (s === null || e === null) return null; return e >= s ? e - s : e + 1440 - s; };
-  const hmStr = (m) => m === null || m === undefined ? '—' : (m >= 60 ? `${Math.floor(m / 60)}س ${String(Math.round(m % 60)).padStart(2, '0')}د` : `${Math.round(m)} د`);
+  const hmStr = (m) => m === null || m === undefined ? '—' : (m >= 60 ? `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, '0')}m` : `${Math.round(m)}m`);
   function jobsTab(sf) {
-    if (!sf || !sf.jobs.length) return '<div class="card"><div class="empty">مفيش جوبات في الفترة دي</div></div>';
+    if (!sf || !sf.jobs.length) return '<div class="card"><div class="empty">No jobs in this period</div></div>';
     const by = {};
     for (const j of sf.jobs) { if (EXTRA_NAMES[j.login.slice(0, 8).toUpperCase()]) continue; (by[j.login] ||= []).push(j); }
     const people = Object.entries(by).map(([login, jobs]) => {
@@ -623,13 +623,13 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     const sumRows = people.map((p, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(p.name)}</b><div class="id">${esc(p.id)}</div></td>
       <td class="n">${p.jobs.length}</td><td class="n">${fmt(p.units)}</td><td class="n">${hmStr(p.avg)}</td><td class="n">${hmStr(p.min)}</td><td class="n">${hmStr(p.max)}</td>
       <td class="n">${hmStr(p.active)}</td><td class="n big">${fmt(p.uph)}</td><td><div class="bar"><i style="width:${(p.uph / mx * 100).toFixed(1)}%"></i></div></td></tr>`).join('');
-    const det = people.map((p) => `<div class="card jt"><h2>${esc(p.name)} <span>${p.jobs.length} جوبة · متوسط ${hmStr(p.avg)} · ${fmt(p.uph)} قطعة/ساعة</span></h2>
-      <table><tr><th>Sorting ID</th><th class="n">بدأت</th><th class="n">خلصت</th><th class="n">الوقت</th><th class="n">قطع</th><th class="n">توتس</th><th class="n">قطعة/دقيقة</th></tr>
+    const det = people.map((p) => `<div class="card jt"><h2>${esc(p.name)} <span>${p.jobs.length} jobs · avg ${hmStr(p.avg)} · ${fmt(p.uph)} units/hour</span></h2>
+      <table><tr><th>Sorting ID</th><th class="n">Created</th><th class="n">Completed</th><th class="n">Duration</th><th class="n">Units</th><th class="n">Totes</th><th class="n">Units/min</th></tr>
       ${p.jobs.map((j) => { const d = durOf(j); return `<tr><td class="id">${esc(j.id)}</td><td class="n">${esc(j.created)}</td><td class="n">${esc(j.done)}</td><td class="n big">${hmStr(d)}</td><td class="n">${fmt(j.units)}</td><td class="n">${j.totes}</td><td class="n">${d ? (j.units / d).toFixed(1) : '—'}</td></tr>`; }).join('')}
       </table></div>`).join('');
-    return `<div class="card"><h2>⏱️ وقت جوبات السورت لكل سورتر <span>مترتب بالقطع في الساعة</span></h2>
-      <table><tr><th class="n">#</th><th>السورتر</th><th class="n">جوبات</th><th class="n">قطع</th><th class="n">متوسط الجوبة</th><th class="n">أسرع</th><th class="n">أبطأ</th><th class="n">وقت فعلي</th><th class="n">قطعة/ساعة</th><th></th></tr>${sumRows}</table>
-      <p class="note">وقت الجوبة = من وقت إنشائها (Job Created) لحد ما اتقفلت (Job Completed)، لأن خانة Job Started في Minutes بتطلع تاريخ غلط. الوقت الفعلي بيحسب الجوبات المتداخلة مرة واحدة.</p></div>
+    return `<div class="card"><h2>⏱️ Sort job times per sorter <span>ranked by units per hour</span></h2>
+      <table><tr><th class="n">#</th><th>Sorter</th><th class="n">Jobs</th><th class="n">Units</th><th class="n">Avg job</th><th class="n">Fastest</th><th class="n">Slowest</th><th class="n">Active time</th><th class="n">Units/hour</th><th></th></tr>${sumRows}</table>
+      <p class="note">Job time = from Job Created to Job Completed (the Job Started field in Minutes shows a wrong date). Active time counts overlapping jobs once.</p></div>
       <div class="jgrid">${det}</div>`;
   }
 
@@ -648,42 +648,42 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     for (const t of stT) { const a = (byS[t.login] ||= { login: t.login, totes: 0, qty: 0, ds: new Set() }); a.totes++; a.qty += t.qty; a.ds.add(t.ds); }
     const gp = Object.values(byS).map((a) => ({ ...a, ...nameFor(a.login) })).sort((x, y) => y.totes - x.totes);
     const bar = (v, mx) => `<div class="bar"><i style="width:${(v / (mx || 1) * 100).toFixed(1)}%"></i></div>`;
-    const empty = '<tr><td colspan="6" class="empty">مفيش داتا للوردية دي</td></tr>';
+    const empty = '<tr><td colspan="6" class="empty">No data for this period</td></tr>';
     const sRows = sp.map((p, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(p.name)}</b><div class="id">${esc(p.id)}</div></td><td class="n">${p.jobs.length}</td><td class="n">${fmt(p.totes)}</td><td class="n big">${fmt(p.units)}</td><td>${bar(p.units, sp[0] && sp[0].units)}</td></tr>`).join('') || empty;
     const gRows = gp.filter((p) => !EXTRA_NAMES[p.login.slice(0, 8).toUpperCase()]).map((p, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(p.name)}</b><div class="id">${esc(p.id)}</div></td><td class="n big">${fmt(p.totes)}</td><td class="n">${fmt(p.qty)}</td><td class="n">${p.ds.size}</td><td>${bar(p.totes, gp[0] && gp[0].totes)}</td></tr>`).join('') || empty;
     const kpi = (k, v, d, cls = '') => `<div class="kpi ${cls}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
     $('app').innerHTML = `
-      <header><img src="${LOGO}"><div><h1>داش بورد CAIID01</h1><div class="sub">آخر تحديث: ${esc(DATA.updatedAt || '—')}${so ? ' · سورتيشن ' + esc(so.date || '') : ''}</div></div>
+      <header><img src="${LOGO}"><div><h1>CAIID01 Dashboard</h1><div class="sub">Last update: ${esc(DATA.updatedAt || '—')}${so ? ' · sortation ' + esc(so.date || '') : ''}</div></div>
         <div class="ctl">
-          <select id="dt" title="يوم السورتيشن">${(DATA.dates || []).map((d) => `<option ${so && d === so.date ? 'selected' : ''}>${esc(d)}</option>`).join('') || '<option>—</option>'}</select>
+          <select id="dt" title="Sortation day">${(DATA.dates || []).map((d) => `<option ${so && d === so.date ? 'selected' : ''}>${esc(d)}</option>`).join('') || '<option>—</option>'}</select>
           <select id="sh">${Object.entries(SHIFTS).map(([k, v]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
-          ${key === 'custom' ? `<span>من <input type="time" id="cf" value="${SHIFTS.custom.from}"> لـ <input type="time" id="ct" value="${SHIFTS.custom.to}"></span>` : ''}
-          <button class="y" id="ref">🔄 حدّث</button>
-          <button class="g" id="out" title="غيّر الشيت">⚙️ الشيت</button>
+          ${key === 'custom' ? `<span>From <input type="time" id="cf" value="${SHIFTS.custom.from}"> to <input type="time" id="ct" value="${SHIFTS.custom.to}"></span>` : ''}
+          <button class="y" id="ref">🔄 Refresh</button>
+          <button class="g" id="out" title="Change sheet">⚙️ Sheet</button>
         </div></header>
       <main>
-        <div class="tabs"><button class="tab ${tabNow === 'sum' ? 'on' : ''}" id="t1">📊 الملخص</button><button class="tab ${tabNow === 'jobs' ? 'on' : ''}" id="t2">⏱️ وقت جوبات السورت</button></div>
+        <div class="tabs"><button class="tab ${tabNow === 'sum' ? 'on' : ''}" id="t1">📊 Summary</button><button class="tab ${tabNow === 'jobs' ? 'on' : ''}" id="t2">⏱️ Sort job times</button></div>
         <div class="kpis">
-          ${kpi('Sortation — اتعمل', sf ? fmt(sU) : '—', sf ? `قطعة · ${fmt(sTo)} توت · ${sf.jobs.length} جوبة · ${esc(shiftLabel(key))}` : 'مفيش داتا', 'dark')}
-          ${kpi('Sortation — فاضل', DATA.rem ? fmt(DATA.rem.qty) : '—', DATA.rem ? `قطعة · Pending ${fmt(DATA.rem.pend)} · In progress ${fmt(DATA.rem.prog)} · لحظي` : 'اعمل حدّث كله في Minutes')}
-          ${kpi('Staging — اتعمل', fmt(stT.length), `توت · ${fmt(stQ)} قطعة · ${stDs} DS · ${esc(shiftLabel(key))}`, 'dark')}
-          ${kpi('Staging — فاضل', st ? st.penTotes : '—', st ? `توت · ${st.penQty} قطعة · ${st.penDs} DS · لحظي` : 'مفيش داتا')}
-          ${kpi('Pending Dispatch', DATA.dispatch ? fmt(DATA.dispatch.pallets.reduce((t, r) => t + r[3], 0)) : '—', DATA.dispatch ? `قطعة · ${DATA.dispatch.pallets.length} بالتة · لحظي` : 'اعمل حدّث كله في Minutes')}
+          ${kpi('Sortation — done', sf ? fmt(sU) : '—', sf ? `units · ${fmt(sTo)} totes · ${sf.jobs.length} jobs · ${esc(shiftLabel(key))}` : 'No data', 'dark')}
+          ${kpi('Sortation — remaining', DATA.rem ? fmt(DATA.rem.qty) : '—', DATA.rem ? `units · pending ${fmt(DATA.rem.pend)} · in progress ${fmt(DATA.rem.prog)} · live` : 'Run Refresh all in Minutes')}
+          ${kpi('Staging — done', fmt(stT.length), `totes · ${fmt(stQ)} units · ${stDs} DS · ${esc(shiftLabel(key))}`, 'dark')}
+          ${kpi('Staging — remaining', st ? st.penTotes : '—', st ? `totes · ${st.penQty} units · ${st.penDs} DS · live` : 'No data')}
+          ${kpi('Pending Dispatch', DATA.dispatch ? fmt(DATA.dispatch.pallets.reduce((t, r) => t + r[3], 0)) : '—', DATA.dispatch ? `units · ${DATA.dispatch.pallets.length} pallets · live` : 'Run Refresh all in Minutes')}
         </div>
         <div class="pdfs"><b>⬇️ PDF:</b>
-          <button id="p1">🏆 أبطال السورتيشن</button>
-          <button id="p2">📦 أبطال الاستيدج</button>
-          <button id="p3">📊 ملخص المدير</button>
-          <button class="g" id="p4">CSV الجوبات</button>
+          <button id="p1">🏆 Sortation heroes</button>
+          <button id="p2">📦 Staging heroes</button>
+          <button id="p3">📊 Manager summary</button>
+          <button class="g" id="p4">Jobs CSV</button>
           <span class="msg" id="msg"></span>
         </div>
         ${tabNow === 'jobs' ? jobsTab(sf) : `<div class="cols">
-          <div class="card"><h2>🏆 إنتاجية السورتيشن <span>${sf ? esc(sf.date || '') + ' · ' + esc(sf.shiftLabel) : ''}</span></h2>
-            <table><tr><th class="n">#</th><th>السورتر</th><th class="n">جوبات</th><th class="n">توتس</th><th class="n">قطع</th><th></th></tr>${sRows}</table></div>
-          <div class="card"><h2>📦 إنتاجية الاستيدج <span>${esc(shiftLabel(key))} · Export ${esc((DATA.stageTotes || {}).at || '—')}</span></h2>
-            <table><tr><th class="n">#</th><th>الاسم</th><th class="n">توتس</th><th class="n">قطع</th><th class="n">DS</th><th></th></tr>${gRows}</table></div>
+          <div class="card"><h2>🏆 Sortation productivity <span>${sf ? esc(sf.date || '') + ' · ' + esc(sf.shiftLabel) : ''}</span></h2>
+            <table><tr><th class="n">#</th><th>Sorter</th><th class="n">Jobs</th><th class="n">Totes</th><th class="n">Units</th><th></th></tr>${sRows}</table></div>
+          <div class="card"><h2>📦 Staging productivity <span>${esc(shiftLabel(key))} · Export ${esc((DATA.stageTotes || {}).at || '—')}</span></h2>
+            <table><tr><th class="n">#</th><th>Name</th><th class="n">Totes</th><th class="n">Units</th><th class="n">DS</th><th></th></tr>${gRows}</table></div>
         </div>`}
-        <p class="note">الأرقام بتيجي من شيت DASH BOARD STAGE. بتتحدّث لما تدوس "🔄 حدّث كله" في سكريبت Minutes Central، وبعدها دوس "🔄 حدّث" هنا. اختار اليوم من القايمة علشان تشوف أيام قبل كده.</p>
+        <p class="note">Data comes from the DASH BOARD STAGE sheet. It updates when you press "🔄 Refresh all" in the Minutes Central script, then "🔄 Refresh" here. Pick a day from the list to see earlier days.</p>
       </main>`;
     $('sh').onchange = () => { LS('dash_shift', $('sh').value); render(); };
     $('t1').onclick = () => { LS('dash_tab', 'sum'); render(); };
@@ -695,22 +695,22 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     $('dt').onchange = () => { const d = $('dt').value; LS('dash_date', d); if (DATA.byDate[d]) { DATA.sort = { ...DATA.sort, date: d, jobs: DATA.byDate[d] }; render(); } };
     $('ref').onclick = load;
     $('out').onclick = () => { LS('dash_sheet', null); showLogin(); };
-    const run = (b, fn) => async () => { b.disabled = true; try { await fn(); } catch (e) { status('خطأ: ' + e.message); } b.disabled = false; };
+    const run = (b, fn) => async () => { b.disabled = true; try { await fn(); } catch (e) { status('Error: ' + e.message); } b.disabled = false; };
     $('p1').onclick = run($('p1'), async () => {
-      if (!sf || !sf.jobs.length) return status('مفيش داتا سورتيشن للوردية دي');
+      if (!sf || !sf.jobs.length) return status('No sortation data for this period');
       await downloadPdf(heroesHtml(sf), `Sortation Heroes ${fileDate(sf.date)} ${key}.pdf`);
     });
     $('p2').onclick = run($('p2'), async () => {
-      if (!stT.length) return status('مفيش داتا استيدج للوردية دي');
+      if (!stT.length) return status('No staging data for this period');
       const d = (stT.map((t) => t.at).sort().pop() || '').slice(0, 10);
       await downloadPdf(stagingHtml(stT, shiftLabel(key), 'Staging Export ' + ((DATA.stageTotes || {}).at || '')), `Staging Heroes ${d} ${key}.pdf`);
     });
     $('p3').onclick = run($('p3'), async () => {
-      if (!st) return status('مفيش أرقام استيدج');
+      if (!st) return status('No staging numbers');
       await downloadPdf(managerHtml(st, sf, stT, shiftLabel(key), DATA.rem, DATA.dispatch), `CAIID01 Shift Summary ${fileDate((sf && (sf.dateIso || sf.date)) || st.date)} ${key}.pdf`);
     });
     $('p4').onclick = run($('p4'), async () => {
-      if (!sf) return status('مفيش داتا');
+      if (!sf) return status('No data');
       download(`sortation-${fileDate(sf.date)}-${key}.csv`, csvOf(sf));
     });
   }
