@@ -411,37 +411,78 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
 </div></body></html>`;
   }
 
-  function managerHtml(st, so) {
+  function managerHtml(st, so, stT, label) {
+    stT = stT || [];
     const card = (k, v, d, hero) => `<div class="c ${hero ? 'hero' : ''}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
-    const soT = so ? so.jobs.reduce((a, j) => a + j.units, 0) : null;
-    const soTotes = so ? so.jobs.reduce((a, j) => a + j.totes, 0) : null;
-    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>CAIID01 Shift Summary ${esc(st.date)}</title><style>
-@page{size:A4;margin:16mm 15mm}*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:'Segoe UI',Arial,sans-serif;color:#16161A;font-size:10pt;-webkit-print-color-adjust:exact;print-color-adjust:exact;margin:0}
-@media print{.page{padding:0!important;min-height:0!important}}
-.head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2.5px solid #16161A;padding-bottom:5mm}
-.head img{height:17mm;border-radius:2mm}h1{font-size:22pt;font-weight:800}
-.s{color:#6E6E76;margin-top:1mm}.meta{margin-top:3mm;font-size:9pt;color:#6E6E76}.meta b{color:#16161A}
-h2{font-size:13pt;font-weight:700;margin:11mm 0 4mm;border-right:none;border-left:4px solid #F1E02E;padding-left:3mm}
-.g{display:grid;grid-template-columns:1fr 1fr;gap:4mm}
-.c{border:1px solid #E2E2DE;border-radius:2mm;padding:6mm 7mm}
-.k{font-size:8pt;color:#6E6E76;text-transform:uppercase;letter-spacing:.4px;font-weight:600}
-.v{font-size:30pt;font-weight:800;margin-top:1.5mm}.d{font-size:8.5pt;color:#6E6E76;margin-top:.5mm}
-.hero{background:#16161A;color:#fff;border:none}.hero .k,.hero .d{color:#bbb}.hero .v{color:#F1E02E}
-.note{margin-top:10mm;background:#F3F3F1;border-radius:2mm;padding:4mm 5mm;font-size:8.8pt;line-height:1.5}
-.printbar{position:fixed;top:10px;right:10px}.printbar button{background:#16161A;color:#F1E02E;border:0;border-radius:8px;padding:10px 16px;font:bold 14px Arial;cursor:pointer}
+    const isLead = (login) => !!EXTRA_NAMES[String(login || '').slice(0, 8).toUpperCase()];
+    const sp = so ? aggregate(so.jobs).filter((p) => !isLead(p.login)) : [];
+    const soT = sp.reduce((a, p) => a + p.units, 0), soTotes = sp.reduce((a, p) => a + p.totes, 0), soJobs = sp.reduce((a, p) => a + p.jobs.length, 0);
+    const by = {};
+    for (const t of stT) { const a = (by[t.login] ||= { login: t.login, totes: 0, qty: 0, ds: new Set() }); a.totes++; a.qty += t.qty; a.ds.add(t.ds); }
+    const gp = Object.values(by).filter((p) => !isLead(p.login)).map((a) => ({ ...a, ...nameFor(a.login) })).sort((x, y) => y.totes - x.totes || y.qty - x.qty);
+    const stTotes = gp.reduce((a, p) => a + p.totes, 0), stQty = gp.reduce((a, p) => a + p.qty, 0);
+    const sRows = sp.map((p, i) => `<tr><td class="n">${i + 1}</td><td>${esc(p.name)}</td><td class="m">${esc(p.id)}</td><td class="n">${p.jobs.length}</td><td class="n">${fmt(p.totes)}</td><td class="n b">${fmt(p.units)}</td><td class="n">${soT ? (p.units / soT * 100).toFixed(0) + '%' : ''}</td></tr>`).join('');
+    const gRows = gp.map((p, i) => `<tr><td class="n">${i + 1}</td><td>${esc(p.name)}</td><td class="m">${esc(p.id)}</td><td class="n b">${fmt(p.totes)}</td><td class="n">${fmt(p.qty)}</td><td class="n">${p.ds.size}</td><td class="n">${stTotes ? (p.totes / stTotes * 100).toFixed(0) + '%' : ''}</td></tr>`).join('');
+    const period = label || (so && so.shiftLabel) || '';
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>CAIID01 Shift Summary ${esc((st && st.date) || '')}</title><style>
+@page{size:A4;margin:0}*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',Arial,sans-serif;color:#16161A;font-size:9.3pt;-webkit-print-color-adjust:exact;print-color-adjust:exact;margin:0;background:#fff}
+.band{background:#F1E02E;padding:9mm 13mm 7mm;display:flex;justify-content:space-between;align-items:center;position:relative;overflow:hidden}
+.band:after{content:'';position:absolute;right:-20mm;top:-25mm;width:70mm;height:70mm;border-radius:50%;background:rgba(255,255,255,.18)}
+.band h1{font-size:21pt;font-weight:800;letter-spacing:-.3px}
+.band .s{font-size:9.5pt;font-weight:600;margin-top:1mm}
+.band img{height:16mm;border-radius:2mm;position:relative;z-index:1}
+.strip{background:#16161A;color:#fff;padding:2.2mm 13mm;font-size:8.2pt;display:flex;justify-content:space-between}
+.strip b{color:#F1E02E}
+.body{padding:6mm 13mm 0}
+.g{display:grid;grid-template-columns:repeat(4,1fr);gap:3mm}
+.c{border-radius:2.5mm;padding:3.5mm 4mm;background:#F5F5F2;border-top:1.2mm solid #F1E02E}
+.c.hero{background:#16161A;color:#fff;border-top-color:#F1E02E}
+.k{font-size:7.3pt;color:#6E6E76;text-transform:uppercase;letter-spacing:.5px;font-weight:700}
+.v{font-size:19pt;font-weight:800;margin-top:1mm;letter-spacing:-.3px}.d{font-size:7.8pt;color:#6E6E76;margin-top:.5mm}
+.hero .k,.hero .d{color:#B8B8BC}.hero .v{color:#F1E02E}
+h2{font-size:11.5pt;font-weight:800;margin:7mm 0 2.5mm;display:flex;align-items:center;gap:2.5mm}
+h2 span{background:#F1E02E;color:#16161A;font-size:7.5pt;padding:.8mm 2.5mm;border-radius:10mm;font-weight:700}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:8.8pt;border-radius:2mm;overflow:hidden}
+th{text-align:left;font-size:7.3pt;color:#F1E02E;background:#16161A;text-transform:uppercase;letter-spacing:.4px;padding:2mm 2.5mm;font-weight:700}
+td{padding:1.5mm 2.5mm;border-bottom:1px solid #EDEDE8}
+tr:nth-child(odd) td{background:#FAFAF7}
+tr:nth-child(2) td{background:#FFF8C4;font-weight:700}
+th.n,td.n{text-align:right;font-variant-numeric:tabular-nums}
+td.m{font-family:Consolas,monospace;font-size:7.6pt;color:#6E6E76} td.b{font-weight:800}
+tr.t td{font-weight:800;background:#F1E02E!important;border:none}
+tr{page-break-inside:avoid}
+.note{margin:6mm 13mm 0;font-size:7.6pt;line-height:1.5;color:#6E6E76;border-top:1px solid #E2E2DE;padding-top:2.5mm}
+.foot{margin:3mm 13mm 6mm;font-size:7.3pt;color:#9A9AA0;display:flex;justify-content:space-between}
+.printbar{position:fixed;top:10px;right:10px;z-index:5}.printbar button{background:#16161A;color:#F1E02E;border:0;border-radius:8px;padding:10px 16px;font:bold 14px Arial;cursor:pointer}
 @media print{.printbar{display:none}}
 </style></head><body>
 <div class="printbar"><button onclick="print()">Print / Save PDF</button></div>
-<div class="page" style="width:210mm;min-height:297mm;padding:16mm 15mm;background:#fff">
-<div class="head"><div><h1>Outbound Shift Summary</h1><div class="s">CAIID01 Ambient · ${esc(st.date)}</div>
-<div class="meta">Prepared by <b>${esc(MANAGER_NAME)}</b>, Team Lead</div></div><img src="${LOGO}"></div>
-<h2>Staging</h2><div class="g">${card('Totes', st.relTotes, `staged · pending release · ${st.relDs} DS`, true)}${card('Quantity', st.relQty, 'units')}</div>
-<h2>Pending staging</h2><div class="g">${card('Totes', st.penTotes, `in dropzone · ${st.penDs} DS`, true)}${card('Quantity', st.penQty, 'units')}</div>
-<h2>Sortation</h2><div class="g">${so ? card('Totes', fmt(soTotes), `destination totes · ${so.jobs.length} jobs`, true) + card('Quantity', fmt(soT), 'units sorted') : card('Totes', '—', 'run the Sorting scan first', true) + card('Quantity', '—', '')}</div>
-<div class="note">Figures from Minutes Central (Outbound › Staging and Sorting). Staging read at ${esc(st.at)}${so ? `; sortation scanned at ${esc(so.at)} (${esc(so.date)}), units counted from each job's Picking Container; shift filter: ${esc(so.shiftKey)}` : ''}.</div>
+<div class="page" style="width:210mm;min-height:297mm;background:#fff">
+<div class="band"><div><h1>Outbound Shift Summary</h1><div class="s">CAIID01 Ambient · ${esc((so && so.date) || (st && st.date) || '')} · ${esc(period)}</div></div><img src="${LOGO}"></div>
+<div class="strip"><span>Prepared by <b>${esc(MANAGER_NAME)}</b> · Team Lead</span><span>noon minutes · Outbound</span></div>
+<div class="body">
+<div class="g">
+${card('Staging', fmt(stTotes), `totes · ${fmt(stQty)} units · ${gp.length} associates`, true)}
+${card('Sortation', fmt(soT), `units · ${fmt(soTotes)} totes · ${soJobs} jobs`, true)}
+${card('Pending release · now', st ? st.relTotes : '—', st ? `totes · ${st.relQty} units · ${st.relDs} DS` : '')}
+${card('Pending staging · now', st ? st.penTotes : '—', st ? `totes · ${st.penQty} units · ${st.penDs} DS` : '')}
+</div>
+<h2>Sortation productivity <span>${sp.length} sorters</span></h2>
+<table><tr><th class="n">#</th><th>Name</th><th>ID</th><th class="n">Jobs</th><th class="n">Totes</th><th class="n">Units</th><th class="n">Share</th></tr>
+${sRows || '<tr><td colspan="7">No data</td></tr>'}
+<tr class="t"><td></td><td colspan="2">Total</td><td class="n">${soJobs}</td><td class="n">${fmt(soTotes)}</td><td class="n">${fmt(soT)}</td><td class="n">100%</td></tr></table>
+<h2>Staging productivity <span>${gp.length} associates</span></h2>
+<table><tr><th class="n">#</th><th>Name</th><th>ID</th><th class="n">Totes</th><th class="n">Units</th><th class="n">Dark stores</th><th class="n">Share</th></tr>
+${gRows || '<tr><td colspan="7">No data</td></tr>'}
+<tr class="t"><td></td><td colspan="2">Total</td><td class="n">${fmt(stTotes)}</td><td class="n">${fmt(stQty)}</td><td></td><td class="n">100%</td></tr></table>
+</div>
+<div class="note">Period: ${esc(period)}. Sortation units counted from each job's Picking Container (Minutes Central › Sorting). Staging from the Staging export${st && st.at ? ' (read ' + esc(st.at) + ')' : ''}. "Now" cards are live snapshots and are not time-filtered. Team lead excluded from rankings.</div>
+<div class="foot"><span>CAIID01 · Outbound</span><span>Generated ${esc(new Date().toLocaleString('en-GB'))}</span></div>
 </div></body></html>`;
   }
+
+
 
   function parseCsv(t) {
     const rows = [];
@@ -519,8 +560,43 @@ h2{font-size:13pt;font-weight:700;margin:11mm 0 4mm;border-right:none;border-lef
     } catch (e) { showLogin('مقدرتش أقرا الشيت: ' + e.message); }
   }
 
+  const toMin = (hm) => { const m = String(hm || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
+  const durOf = (j) => { const s = toMin(j.created), e = toMin(j.done); if (s === null || e === null) return null; return e >= s ? e - s : e + 1440 - s; };
+  const hmStr = (m) => m === null || m === undefined ? '—' : (m >= 60 ? `${Math.floor(m / 60)}س ${String(Math.round(m % 60)).padStart(2, '0')}د` : `${Math.round(m)} د`);
+  function jobsTab(sf) {
+    if (!sf || !sf.jobs.length) return '<div class="card"><div class="empty">مفيش جوبات في الفترة دي</div></div>';
+    const by = {};
+    for (const j of sf.jobs) { if (EXTRA_NAMES[j.login.slice(0, 8).toUpperCase()]) continue; (by[j.login] ||= []).push(j); }
+    const people = Object.entries(by).map(([login, jobs]) => {
+      jobs = jobs.slice().sort((x, y) => (x.created || '').localeCompare(y.created || ''));
+      const durs = jobs.map(durOf).filter((d) => d !== null);
+      // الوقت الفعلي = مجموع الفترات من غير تكرار (لو جوبتين متداخلين بيتحسبوا مرة واحدة)
+      const iv = jobs.map((j) => { const s = toMin(j.created), d = durOf(j); return s === null || d === null ? null : [s, s + d]; }).filter(Boolean).sort((x, y) => x[0] - y[0]);
+      let active = 0, cur = null;
+      for (const [s, e] of iv) { if (!cur || s > cur[1]) { if (cur) active += cur[1] - cur[0]; cur = [s, e]; } else cur[1] = Math.max(cur[1], e); }
+      if (cur) active += cur[1] - cur[0];
+      const units = jobs.reduce((t, j) => t + j.units, 0);
+      return { login, ...nameFor(login), jobs, units, totes: jobs.reduce((t, j) => t + j.totes, 0), total: durs.reduce((t, d) => t + d, 0),
+        avg: durs.length ? durs.reduce((t, d) => t + d, 0) / durs.length : null, max: durs.length ? Math.max(...durs) : null, min: durs.length ? Math.min(...durs) : null,
+        active, uph: active ? units / (active / 60) : 0 };
+    }).sort((x, y) => y.uph - x.uph);
+    const mx = Math.max(1, ...people.map((p) => p.uph));
+    const sumRows = people.map((p, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(p.name)}</b><div class="id">${esc(p.id)}</div></td>
+      <td class="n">${p.jobs.length}</td><td class="n">${fmt(p.units)}</td><td class="n">${hmStr(p.avg)}</td><td class="n">${hmStr(p.min)}</td><td class="n">${hmStr(p.max)}</td>
+      <td class="n">${hmStr(p.active)}</td><td class="n big">${fmt(p.uph)}</td><td><div class="bar"><i style="width:${(p.uph / mx * 100).toFixed(1)}%"></i></div></td></tr>`).join('');
+    const det = people.map((p) => `<div class="card jt"><h2>${esc(p.name)} <span>${p.jobs.length} جوبة · متوسط ${hmStr(p.avg)} · ${fmt(p.uph)} قطعة/ساعة</span></h2>
+      <table><tr><th>Sorting ID</th><th class="n">بدأت</th><th class="n">خلصت</th><th class="n">الوقت</th><th class="n">قطع</th><th class="n">توتس</th><th class="n">قطعة/دقيقة</th></tr>
+      ${p.jobs.map((j) => { const d = durOf(j); return `<tr><td class="id">${esc(j.id)}</td><td class="n">${esc(j.created)}</td><td class="n">${esc(j.done)}</td><td class="n big">${hmStr(d)}</td><td class="n">${fmt(j.units)}</td><td class="n">${j.totes}</td><td class="n">${d ? (j.units / d).toFixed(1) : '—'}</td></tr>`; }).join('')}
+      </table></div>`).join('');
+    return `<div class="card"><h2>⏱️ وقت جوبات السورت لكل سورتر <span>مترتب بالقطع في الساعة</span></h2>
+      <table><tr><th class="n">#</th><th>السورتر</th><th class="n">جوبات</th><th class="n">قطع</th><th class="n">متوسط الجوبة</th><th class="n">أسرع</th><th class="n">أبطأ</th><th class="n">وقت فعلي</th><th class="n">قطعة/ساعة</th><th></th></tr>${sumRows}</table>
+      <p class="note">وقت الجوبة = من وقت إنشائها (Job Created) لحد ما اتقفلت (Job Completed)، لأن خانة Job Started في Minutes بتطلع تاريخ غلط. الوقت الفعلي بيحسب الجوبات المتداخلة مرة واحدة.</p></div>
+      <div class="jgrid">${det}</div>`;
+  }
+
   function render() {
     const key = LS('dash_shift') || 'night';
+    const tabNow = LS('dash_tab') || 'sum';
     const so = DATA.sort || null, st = DATA.stage || null;
     const sf = so && so.jobs ? forShift(so, key) : null;
     const stAll = ((DATA.stageTotes && DATA.stageTotes.rows) || []).map(([login, name, pid, qty, ds, at, loc]) => ({ login, qty, ds, at, loc, hm: (at || '').slice(11, 16) }));
@@ -547,6 +623,7 @@ h2{font-size:13pt;font-weight:700;margin:11mm 0 4mm;border-right:none;border-lef
           <button class="g" id="out" title="غيّر الشيت">⚙️ الشيت</button>
         </div></header>
       <main>
+        <div class="tabs"><button class="tab ${tabNow === 'sum' ? 'on' : ''}" id="t1">📊 الملخص</button><button class="tab ${tabNow === 'jobs' ? 'on' : ''}" id="t2">⏱️ وقت جوبات السورت</button></div>
         <div class="kpis">
           ${kpi('Staging — توتس', fmt(stT.length), `${fmt(stQ)} قطعة · ${stDs} DS · ${esc(shiftLabel(key))}`, 'dark')}
           ${kpi('Sortation — قطع', sf ? fmt(sU) : '—', sf ? `${fmt(sTo)} توت · ${sf.jobs.length} جوبة · ${esc(shiftLabel(key))}` : 'مفيش داتا', 'dark')}
@@ -560,15 +637,17 @@ h2{font-size:13pt;font-weight:700;margin:11mm 0 4mm;border-right:none;border-lef
           <button class="g" id="p4">CSV الجوبات</button>
           <span class="msg" id="msg"></span>
         </div>
-        <div class="cols">
+        ${tabNow === 'jobs' ? jobsTab(sf) : `<div class="cols">
           <div class="card"><h2>🏆 إنتاجية السورتيشن <span>${sf ? esc(sf.date || '') + ' · ' + esc(sf.shiftLabel) : ''}</span></h2>
             <table><tr><th class="n">#</th><th>السورتر</th><th class="n">جوبات</th><th class="n">توتس</th><th class="n">قطع</th><th></th></tr>${sRows}</table></div>
           <div class="card"><h2>📦 إنتاجية الاستيدج <span>${esc(shiftLabel(key))} · Export ${esc((DATA.stageTotes || {}).at || '—')}</span></h2>
             <table><tr><th class="n">#</th><th>الاسم</th><th class="n">توتس</th><th class="n">قطع</th><th class="n">DS</th><th></th></tr>${gRows}</table></div>
-        </div>
+        </div>`}
         <p class="note">الأرقام بتيجي من شيت DASH BOARD STAGE. بتتحدّث لما تدوس "🔄 حدّث كله" في سكريبت Minutes Central، وبعدها دوس "🔄 حدّث" هنا. اختار اليوم من القايمة علشان تشوف أيام قبل كده.</p>
       </main>`;
     $('sh').onchange = () => { LS('dash_shift', $('sh').value); render(); };
+    $('t1').onclick = () => { LS('dash_tab', 'sum'); render(); };
+    $('t2').onclick = () => { LS('dash_tab', 'jobs'); render(); };
     if (key === 'custom') {
       const upd = () => { SHIFTS.custom.from = $('cf').value || '00:00'; SHIFTS.custom.to = $('ct').value || '23:59'; LS('dash_cf', SHIFTS.custom.from); LS('dash_ct', SHIFTS.custom.to); render(); };
       $('cf').onchange = upd; $('ct').onchange = upd;
@@ -588,7 +667,7 @@ h2{font-size:13pt;font-weight:700;margin:11mm 0 4mm;border-right:none;border-lef
     });
     $('p3').onclick = run($('p3'), async () => {
       if (!st) return status('مفيش أرقام استيدج');
-      await downloadPdf(managerHtml(st, sf), `CAIID01 Shift Summary ${fileDate(st.date)}.pdf`);
+      await downloadPdf(managerHtml(st, sf, stT, shiftLabel(key)), `CAIID01 Shift Summary ${fileDate((sf && (sf.dateIso || sf.date)) || st.date)} ${key}.pdf`);
     });
     $('p4').onclick = run($('p4'), async () => {
       if (!sf) return status('مفيش داتا');
