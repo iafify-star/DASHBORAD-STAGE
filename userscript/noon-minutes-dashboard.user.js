@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      2.3
+// @version      2.4
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js
@@ -735,7 +735,9 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const key = shiftSel.value;
     const so = GM_getValue('lastSort', null), st = GM_getValue('lastStage', null);
     const sf = so ? forShift(so) : null;
-    const stAll = stageTotes(), stT = stAll.filter((t) => inShift(t.hm, key));
+    const selDate = (so && so.dateIso) || '';
+    const stAll = stageTotes(), stT = stAll.filter((t) => (!selDate || (t.at || '').slice(0, 10) === selDate) && inShift(t.hm, key));
+    const stQ = stT.reduce((a, t) => a + t.qty, 0), stDs = new Set(stT.map((t) => t.ds)).size;
     const sp = sf ? aggregate(sf.jobs).filter((p) => !EXTRA_NAMES[p.login.slice(0, 8).toUpperCase()]) : [];
     const sU = sp.reduce((a, p) => a + p.units, 0), sTo = sp.reduce((a, p) => a + p.totes, 0);
     const byS = {};
@@ -785,10 +787,10 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
         </div></header>
       <main>
         <div class="kpis">
-          ${kpi('Staging — توتس', st ? st.relTotes : '—', st ? `${st.relQty} قطعة · ${st.relDs} DS` : 'مفيش داتا', 'dark')}
-          ${kpi('Pending Staging — توتس', st ? st.penTotes : '—', st ? `${st.penQty} قطعة · ${st.penDs} DS` : 'مفيش داتا')}
-          ${kpi('Sortation — قطع', sf ? fmt(sU) : '—', sf ? `${fmt(sTo)} توت · ${sf.jobs.length} جوبة` : 'مفيش داتا', 'dark')}
-          ${kpi('Staging — توتس الوردية', fmt(stT.length), `${fmt(stT.reduce((a, t) => a + t.qty, 0))} قطعة · ${gp.length} شخص`)}
+          ${kpi('Staging — توتس', fmt(stT.length), `${fmt(stQ)} قطعة · ${stDs} DS · ${esc(shiftLabel(key))}`, 'dark')}
+          ${kpi('Sortation — قطع', sf ? fmt(sU) : '—', sf ? `${fmt(sTo)} توت · ${sf.jobs.length} جوبة · ${esc(shiftLabel(key))}` : 'مفيش داتا', 'dark')}
+          ${kpi('الناس', `${gp.length} / ${sp.length}`, 'استيدج / سورتيشن في الفترة دي')}
+          ${kpi('Pending Staging — دلوقتي', st ? st.penTotes : '—', st ? `${st.penQty} قطعة · ${st.penDs} DS · لحظي (مش بيتفلتر)` : 'مفيش داتا')}
         </div>
         <div class="pdfs"><b>⬇️ PDF:</b>
           <button id="p1">🏆 أبطال السورتيشن</button>

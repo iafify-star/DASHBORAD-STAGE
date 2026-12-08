@@ -483,6 +483,8 @@ h2{font-size:13pt;font-weight:700;margin:11mm 0 4mm;border-right:none;border-lef
     return rows.map((r) => Object.fromEntries(head.map((h, i) => [h.trim(), (r[i] || '').trim()])));
   }
   const num = (s) => +(String(s || '0').replace(/[^\d.-]/g, '') || 0);
+  // الشيت بيشيل الصفر من الساعة (9:15 بدل 09:15) — بنرجّعها
+  const normAt = (s) => { const m = String(s || '').match(/(\d{4}-\d{2}-\d{2})[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?/); return m ? `${m[1]} ${m[2].padStart(2, '0')}:${m[3]}:${m[4] || '00'}` : String(s || ''); };
 
   async function load() {
     const id = LS('dash_sheet') || sheetIdOf(CFG.SHEET);
@@ -507,7 +509,7 @@ h2{font-size:13pt;font-weight:700;margin:11mm 0 4mm;border-right:none;border-lef
         updatedAt: S.updatedAt, dates, byDate,
         sort: sel ? { date: sel, at: S.sortScannedAt, jobs: byDate[sel] } : null,
         stage: S.relTotes ? { date: S.stagingDate, relTotes: S.relTotes, relQty: S.relQty, relDs: S.relDs, penTotes: S.penTotes, penQty: S.penQty, penDs: S.penDs, at: S.stagingReadAt } : null,
-        stageTotes: { at: S.exportAt || (totes[0] && totes[0]['Export At']) || '', rows: totes.filter((t) => t.Login).map((t) => [t.Login, t.Name, t['Staff ID'], num(t.Qty), t['Dark Store'], t['Staged At'], t.Lane, t.Lead === 'Y']) },
+        stageTotes: { at: S.exportAt || (totes[0] && totes[0]['Export At']) || '', rows: totes.filter((t) => t.Login).map((t) => [t.Login, t.Name, t['Staff ID'], num(t.Qty), t['Dark Store'], normAt(t['Staged At']), t.Lane, t.Lead === 'Y']) },
       };
       NAMES = {};
       for (const k of Object.keys(EXTRA_NAMES)) delete EXTRA_NAMES[k];
@@ -522,7 +524,9 @@ h2{font-size:13pt;font-weight:700;margin:11mm 0 4mm;border-right:none;border-lef
     const so = DATA.sort || null, st = DATA.stage || null;
     const sf = so && so.jobs ? forShift(so, key) : null;
     const stAll = ((DATA.stageTotes && DATA.stageTotes.rows) || []).map(([login, name, pid, qty, ds, at, loc]) => ({ login, qty, ds, at, loc, hm: (at || '').slice(11, 16) }));
-    const stT = stAll.filter((t) => inShift(t.hm, key));
+    const selDate = so && so.date ? so.date : '';
+    const stT = stAll.filter((t) => (!selDate || t.at.slice(0, 10) === selDate) && inShift(t.hm, key));
+    const stQ = stT.reduce((a, t) => a + t.qty, 0), stDs = new Set(stT.map((t) => t.ds)).size;
     const sp = sf ? aggregate(sf.jobs).filter((p) => !EXTRA_NAMES[p.login.slice(0, 8).toUpperCase()]) : [];
     const sU = sp.reduce((a, p) => a + p.units, 0), sTo = sp.reduce((a, p) => a + p.totes, 0);
     const byS = {};
@@ -544,10 +548,10 @@ h2{font-size:13pt;font-weight:700;margin:11mm 0 4mm;border-right:none;border-lef
         </div></header>
       <main>
         <div class="kpis">
-          ${kpi('Staging — توتس', st ? st.relTotes : '—', st ? `${st.relQty} قطعة · ${st.relDs} DS` : 'مفيش داتا', 'dark')}
-          ${kpi('Pending Staging — توتس', st ? st.penTotes : '—', st ? `${st.penQty} قطعة · ${st.penDs} DS` : 'مفيش داتا')}
-          ${kpi('Sortation — قطع', sf ? fmt(sU) : '—', sf ? `${fmt(sTo)} توت · ${sf.jobs.length} جوبة` : 'مفيش داتا', 'dark')}
-          ${kpi('Staging — توتس الوردية', fmt(stT.length), `${fmt(stT.reduce((a, t) => a + t.qty, 0))} قطعة · ${gp.length} شخص`)}
+          ${kpi('Staging — توتس', fmt(stT.length), `${fmt(stQ)} قطعة · ${stDs} DS · ${esc(shiftLabel(key))}`, 'dark')}
+          ${kpi('Sortation — قطع', sf ? fmt(sU) : '—', sf ? `${fmt(sTo)} توت · ${sf.jobs.length} جوبة · ${esc(shiftLabel(key))}` : 'مفيش داتا', 'dark')}
+          ${kpi('الناس', `${gp.length} / ${sp.length}`, 'استيدج / سورتيشن في الفترة دي')}
+          ${kpi('Pending Staging — دلوقتي', st ? st.penTotes : '—', st ? `${st.penQty} قطعة · ${st.penDs} DS · لحظي (مش بيتفلتر)` : 'مفيش داتا')}
         </div>
         <div class="pdfs"><b>⬇️ PDF:</b>
           <button id="p1">🏆 أبطال السورتيشن</button>
