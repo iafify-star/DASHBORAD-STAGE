@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      3.1
+// @version      3.2
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js
@@ -25,6 +25,9 @@
   /* ===================== الإعدادات ===================== */
   // شيت الحضور اللي فيه الأسامي (CAIID01 - Attendance)
   const SHEET_ID = GM_getValue('sheetId', '') || '';
+  // شيت الحضور التاني (Attendance – CAIID01 Warehouse): Employee ID في D والاسم في E
+  const SHEET2_ID = GM_getValue('sheetId2', '') || '';
+  const NAME_TABS2 = [['Nov 2026', 'D', 'E'], ['Daily Attendance', 'D', 'E']]; // الشهر الحالي الأخير علشان يكسب
   const NAME_TABS = [            // التابات اللي هيدور فيها على الأسامي: [اسم التابة, عمود الـ ID, عمود الاسم]
     ['CAIID01', 'B', 'C'],
     ['Inactive', 'B', 'C'],
@@ -124,8 +127,8 @@
   }
 
   /* ===================== الأسامي من الشيت ===================== */
-  function gvizCsv(tab, c1, c2) {
-    const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tab)}&tq=${encodeURIComponent(`select ${c1}, ${c2}`)}`;
+  function gvizCsv(sheet, tab, c1, c2) {
+    const url = `https://docs.google.com/spreadsheets/d/${sheet}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tab)}&tq=${encodeURIComponent(`select ${c1}, ${c2}`)}`;
     return new Promise((res) => {
       GM_xmlhttpRequest({
         method: 'GET', url, timeout: 20000,
@@ -150,12 +153,16 @@
     return rows;
   }
   async function refreshNames() {
-    if (!SHEET_ID || SHEET_ID.startsWith('__')) { status('حط ID شيت الحضور من "⚙️ ربط الموقع"'); return false; }
+    const okId = (x) => x && !x.startsWith('__');
+    if (!okId(SHEET_ID) && !okId(SHEET2_ID)) { status('حط ID شيت الحضور من "⚙️ ربط الموقع"'); return false; }
+    const SOURCES = [];
+    if (okId(SHEET_ID)) for (const t of [...NAME_TABS].reverse()) SOURCES.push([SHEET_ID, ...t]); // CAIID01 الأخيرة علشان تكسب
+    if (okId(SHEET2_ID)) for (const t of NAME_TABS2) SOURCES.push([SHEET2_ID, ...t]);             // الشيت الجديد بيكسب على القديم
     status('بحمّل الأسامي من الشيت...');
     const map = {};
     let ok = 0;
-    for (const [tab, c1, c2] of [...NAME_TABS].reverse()) { // CAIID01 الأخيرة علشان تكسب
-      const csv = await gvizCsv(tab, c1, c2);
+    for (const [sheet, tab, c1, c2] of SOURCES) {
+      const csv = await gvizCsv(sheet, tab, c1, c2);
       if (!csv) continue;
       ok++;
       for (const [id, name] of parseCsv(csv)) {
@@ -799,6 +806,8 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     if (key === null) return;
     const sheet = prompt('ID شيت الحضور (CAIID01 - Attendance) — الجزء اللي بين /d/ و /edit في اللينك:', GM_getValue('sheetId', SHEET_ID.startsWith('__') ? '' : SHEET_ID));
     if (sheet !== null && sheet.trim()) GM_setValue('sheetId', sheet.trim());
+    const sheet2 = prompt('ID شيت الحضور التاني (Attendance – CAIID01 Warehouse) — سيبه زي ما هو لو مش عايز تغيّره:', GM_getValue('sheetId2', SHEET2_ID.startsWith('__') ? '' : SHEET2_ID));
+    if (sheet2 !== null && sheet2.trim()) GM_setValue('sheetId2', sheet2.trim().replace(/.*\/d\/([\w-]+).*/, '$1'));
     const me = prompt('اليوزر بتاعك في Minutes (مثلاً noo12345abc) — علشان ميدخلش في الترتيب. سيبه فاضي لو مش عايز:', '');
     if (me !== null && me.trim()) GM_setValue('extraNames', JSON.stringify({ [me.trim().slice(0, 8).toUpperCase()]: 'Team Lead' }));
     GM_setValue('syncUrl', url.trim()); GM_setValue('syncKey', key.trim());
