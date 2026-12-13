@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      3.2
+// @version      3.3
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js
@@ -255,7 +255,75 @@
     return [...document.querySelectorAll('button,a')].find((b) => txt(b) === 'Next');
   }
 
+  /* السورتيشن من الـ Export: بنفلتر Sorting Status على Closed وناخد الجوبات المقفولة بس (الأرقام فيه مظبوطة مش مضروبة في 2) */
+  async function ensureClosedFilter() {
+    const W = (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window);
+    const fb = await waitFor(() => [...document.querySelectorAll('button')].find((b) => /^Filters/.test(txt(b))), 10000);
+    if (!fb) throw new Error('مش لاقي زرار Filters');
+    fb.click();
+    const lab = await waitFor(() => [...document.querySelectorAll('p,label,span')].find((e) => txt(e) === 'Sorting Status'), 6000);
+    const cb = lab && lab.parentElement.querySelector('[role=combobox]');
+    if (!cb) throw new Error('مش لاقي فلتر Sorting Status');
+    cb.dispatchEvent(new W.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' }));
+    cb.click();
+    const opt = () => [...document.querySelectorAll('[role=listbox] [role=option]')].find((o) => txt(o) === 'Closed');
+    if (!(await waitFor(opt, 5000))) throw new Error('مش لاقي اختيار Closed');
+    const checked = () => { const c = opt() && opt().querySelector('[role=checkbox]'); return c && c.getAttribute('data-state') === 'checked'; };
+    if (!checked()) {
+      opt().dispatchEvent(new W.PointerEvent('pointerup', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' }));
+      await waitFor(checked, 3000);
+    }
+    const lb = document.querySelector('[role=listbox]');
+    if (lb) lb.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await sleep(400);
+    const ap = [...document.querySelectorAll('button')].find((b) => txt(b) === 'Apply');
+    if (ap) ap.click();
+    await sleep(2500);
+  }
+  const hm = (ts) => ((ts || '').match(/\d{2}:\d{2}/) || [''])[0];
+  const countList = (s) => (s || '').split(',').map((x) => x.trim()).filter(Boolean).length;
+  async function scanSortingExport() {
+    status('بفلتر على Closed وبعمل Export...');
+    await ensureClosedFilter();
+    const csv = await captureExport();
+    const rows = parseCsv(csv.replace(/^\ufeff+/, '').trim());
+    const head = rows.shift().map((h) => h.replace(/^\ufeff+/, '').trim().toLowerCase());
+    const I = (n) => head.indexOf(n);
+    if (I('job_nr') < 0 || I('sorted_qty') < 0) throw new Error('ده مش Export بتاع السورتيشن');
+    const jobs = [];
+    for (const r of rows) {
+      if (!/^SJ\w+$/.test(r[I('job_nr')] || '')) continue;
+      if ((r[I('job_status')] || '').trim().toLowerCase() !== 'closed') continue; // المقفول بس
+      const total = +r[I('total_qty')] || 0, sorted = +r[I('sorted_qty')] || 0;
+      jobs.push({
+        id: r[I('job_nr')], cont: r[I('picking_container')] || '', login: (r[I('sorter')] || '').split('@')[0],
+        created: hm(r[I('job_created_at')]), started: hm(r[I('job_started_at')]), done: hm(r[I('job_completed_at')]),
+        shown: total, sortedShown: sorted, container: total, units: sorted, missing: +r[I('missing_qty')] || 0,
+        totes: countList(r[I('destination_tote_barcodes')]), pallets: countList(r[I('destination_pallet_barcodes')]),
+        reassigned: !!(r[I('reassignment_history')] || '').trim(), unverified: false,
+      });
+    }
+    return jobs;
+  }
   async function scanSorting() {
+    if (!Object.keys(GM_getValue('names', {})).length) await refreshNames();
+    await waitFor(() => /Sorting Summary/.test((document.querySelector('main') || document.body).innerText), 15000);
+    let jobs;
+    try { jobs = await scanSortingExport(); } catch (e) {
+      console.error(e); status('⚠ الـ Export ما اشتغلش (' + e.message + ') — هقرا الصفحة بالطريقة القديمة');
+      await sleep(1500);
+      return scanSortingPages();
+    }
+    const cards = summaryCards();
+    const dateIso = new URLSearchParams(location.search).get('from') || '';
+    const result = { at: new Date().toLocaleString('en-GB'), date: cards.date, dateIso, cards, jobs, source: 'export' };
+    GM_setValue('lastSort', result);
+    const tot = jobs.reduce((a, j) => a + j.units, 0);
+    const cmp = cards.completed ? toNum(cards.completed[0]) : null;
+    status(`خلصت ✔ ${jobs.length} جوبة مقفولة — ${fmt(tot)} قطعة${cmp !== null ? (cmp === tot ? ' (مطابق للصفحة)' : ` (الصفحة: ${fmt(cmp)})`) : ''}`);
+    return result;
+  }
+  async function scanSortingPages() {
     if (!Object.keys(GM_getValue('names', {})).length) await refreshNames();
     const idx = headerIndex();
     const jobs = [], seen = new Set();
