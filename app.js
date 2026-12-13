@@ -605,7 +605,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     if (!id) return showLogin();
     $('app').innerHTML = '<div class="loading">Loading data from the sheet...</div>';
     try {
-      const [sum, jobs, totes, disp, qc] = await Promise.all([tab(id, 'Summary'), tab(id, 'Sort_Jobs'), tab(id, 'Staging_Totes'), tab(id, 'Dispatch_Pallets').catch(() => []), tab(id, 'QC_Totes').catch(() => [])]);
+      const [sum, jobs, totes, disp, qc, sopen] = await Promise.all([tab(id, 'Summary'), tab(id, 'Sort_Jobs'), tab(id, 'Staging_Totes'), tab(id, 'Dispatch_Pallets').catch(() => []), tab(id, 'QC_Totes').catch(() => []), tab(id, 'Sort_Open').catch(() => [])]);
       const S = Object.fromEntries(sum.map((r) => [r.Key, r.Value]));
       const byDate = {};
       for (const r of jobs) {
@@ -623,6 +623,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
         updatedAt: S.updatedAt, dates, byDate,
         dispatch: disp.length ? { at: disp[0]['Read At'], pallets: disp.filter((r) => r['Pallet ID']).map((r) => [r['Pallet ID'], r['DS Code'], r.Branch, num(r.Qty), num(r.Totes), r['Released At'], r['Aging (h)'], r['Current Loc']]) } : null,
         qc: qc.filter((r) => r.Login).map((r) => ({ login: r.Login, name: r.Name, pid: r['Staff ID'], lead: r.Lead === 'Y', date: r.Date, qty: num(r.Qty), at: normAt(r['Started At']), status: r.Status || '', missing: num(r.Missing), excess: num(r.Excess), damaged: num(r.Damaged) })).map((r) => ({ ...r, hm: r.at.slice(11, 16) })),
+        open: sopen.filter((r) => /^SJ/.test(r['Sorting ID'] || '')).map((r) => ({ id: r['Sorting ID'], login: r.Login, name: r.Name, pid: r['Staff ID'], lead: r.Lead === 'Y', createdAt: normAt(r['Created At']), startedAt: normAt(r['Started At']), total: num(r['Total Qty']), sorted: num(r['Sorted Qty']), pending: num(r['Pending Qty']), readAt: r['Read At'] })),
         qcInfo: S.qcAt ? { at: S.qcAt, sys: S.qcSystematicQty, pct: S.qcCompletePct, date: S.qcDate } : null,
         rem: S.sortPendingQty !== undefined && S.sortPendingQty !== '' ? { pend: num(S.sortPendingQty), prog: num(S.sortInProgQty), qty: num(S.sortPendingQty) + num(S.sortInProgQty), at: S.sortCardsAt } : null,
         sort: sel ? { date: sel, at: S.sortScannedAt, jobs: byDate[sel] } : null,
@@ -632,6 +633,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       NAMES = {};
       for (const k of Object.keys(EXTRA_NAMES)) delete EXTRA_NAMES[k];
       for (const d of dates) for (const jb of byDate[d]) { NAMES[jb.login] = { id: jb.pid, name: jb.name, found: true }; if (jb.lead) EXTRA_NAMES[jb.login.slice(0, 8).toUpperCase()] = jb.name; }
+      for (const r of DATA.open) if (r.login && r.name) NAMES[r.login] = { id: r.pid, name: r.name, found: true };
       for (const r of DATA.qc) { NAMES[r.login] = { id: r.pid, name: r.name, found: true }; if (r.lead) EXTRA_NAMES[r.login.slice(0, 8).toUpperCase()] = r.name; }
       for (const t of DATA.stageTotes.rows) { NAMES[t[0]] = { id: t[2], name: t[1], found: true }; if (t[7]) EXTRA_NAMES[t[0].slice(0, 8).toUpperCase()] = t[1]; }
       render();
@@ -641,8 +643,27 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
   const toMin = (hm) => { const m = String(hm || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
   const durOf = (j) => { const s = toMin(j.created), e = toMin(j.done); if (s === null || e === null) return null; return e >= s ? e - s : e + 1440 - s; };
   const hmStr = (m) => m === null || m === undefined ? '—' : (m >= 60 ? `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, '0')}m` : `${Math.round(m)}m`);
+  // الوقت من أول ما الجوبة اتفتحت لحد دلوقتي (بيتحدّث لوحده كل 30 ثانية)
+  const tsMs = (s) => { const m = (s || '').match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/); return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)).getTime() : null; };
+  const elapsedStr = (ms) => { if (ms == null || ms < 0) return '—'; const m = Math.floor(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`; };
+  function tickOpen() { document.querySelectorAll('[data-open]').forEach((e) => { const t = +e.dataset.open, ms = Date.now() - t; e.textContent = elapsedStr(ms); e.classList.toggle('late', ms > 60 * 60000); }); }
+  setInterval(tickOpen, 30000);
+  function openJobsCard() {
+    const op = (DATA.open || []).filter((j) => !j.lead).map((j) => { const n = nameFor(j.login); return { ...j, jid: j.id, nm: j.name || n.name, sid: j.pid || n.id, t0: tsMs(j.createdAt) }; }).sort((a, b) => (a.t0 || 0) - (b.t0 || 0));
+    const readAt = op.length ? op[0].readAt : '';
+    const rows = op.map((j) => { const pct = j.total ? Math.round(j.sorted / j.total * 100) : 0; return `<tr><td class="id">${esc(j.jid)}</td><td><b>${esc(j.nm)}</b><div class="id">${esc(j.sid)}</div></td>
+      <td class="n">${esc(j.createdAt.slice(11, 16))}</td><td class="n big"><span data-open="${j.t0 || ''}" class="${j.t0 && Date.now() - j.t0 > 3600000 ? 'late' : ''}">${elapsedStr(j.t0 ? Date.now() - j.t0 : null)}</span></td>
+      <td class="n">${fmt(j.sorted)} / ${fmt(j.total)}</td><td class="n">${fmt(j.pending)}</td><td><div class="bar"><i style="width:${pct}%"></i></div><div class="id">${pct}%</div></td></tr>`; }).join('');
+    return `<div class="card" style="margin-bottom:16px"><h2>🟠 Jobs in progress now <span>${op.length} jobs · open time = from Job Created until now${readAt ? ' · quantities as of ' + esc(readAt) : ''}</span></h2>
+      <table><tr><th>Sorting ID</th><th>Sorter</th><th class="n">Opened</th><th class="n">Open for</th><th class="n">Sorted / Total</th><th class="n">Pending</th><th>Progress</th></tr>
+      ${rows || '<tr><td colspan="7" class="empty">No jobs in progress (as of the last refresh)</td></tr>'}</table>
+      <p class="note">Red = open for more than 1 hour. Press "🔄 Refresh all" in Minutes to update the list.</p></div>`;
+  }
   function jobsTab(sf) {
-    if (!sf || !sf.jobs.length) return '<div class="card"><div class="empty">No jobs in this period</div></div>';
+    return openJobsCard() + jobsDone(sf);
+  }
+  function jobsDone(sf) {
+    if (!sf || !sf.jobs.length) return '<div class="card"><div class="empty">No completed jobs in this period</div></div>';
     const by = {};
     for (const j of sf.jobs) { if (EXTRA_NAMES[j.login.slice(0, 8).toUpperCase()]) continue; (by[j.login] ||= []).push(j); }
     const people = Object.entries(by).map(([login, jobs]) => {

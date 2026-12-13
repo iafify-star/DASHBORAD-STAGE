@@ -7,6 +7,7 @@
  *   Sort_Jobs      كل جوبة سورتيشن بالأسامي — بيمسح أيام التاريخ اللي اتبعت ويكتبه من جديد (التواريخ القديمة بتفضل = هيستوري)
  *   Staging_Totes  كل توت في الاستيدج وقت آخر Export بالأسامي (بتتكتب من جديد كل مرة)
  *   Dispatch_Pallets  كل بالتة في Pending Dispatch بالفرع والكمية (بتتكتب من جديد كل مرة)
+ *   Sort_Open      الجوبات اللي لسه In Progress وقت آخر تحديث (علشان الموقع يحسب بقالها قد إيه مفتوحة)
  *   QC_Totes       كل توت اتعملها QC بالأسامي والكمية والـ Missing/Excess/Damaged (هيستوري بالتاريخ)
  *
  * الموقع بيقرا التابات دي مباشرة من الشيت.
@@ -61,6 +62,20 @@ function doPost(e) {
         sh.getRange(2, 1, rows.length, 1).setNumberFormat('@');
         sh.getRange(2, 7, rows.length, 1).setNumberFormat('@');
         sh.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
+      }
+    }
+
+    // ---------- Sort_Open (الجوبات اللي لسه In Progress وقت التحديث — بتتكتب من جديد كل مرة) ----------
+    if (d.sortOpen) {
+      const H = ['Read At', 'Sorting ID', 'Login', 'Staff ID', 'Name', 'Lead', 'Created At', 'Started At', 'Total Qty', 'Sorted Qty', 'Pending Qty', 'Picking Container'];
+      const sh = ss.getSheetByName('Sort_Open') || ss.insertSheet('Sort_Open');
+      sh.clearContents();
+      sh.getRange(1, 1, 1, H.length).setValues([H]);
+      const at = d.sortOpen.at || now;
+      // r = [id, login, name, pid, createdAt, startedAt, total, sorted, pending, lead, cont]
+      const rows = (d.sortOpen.rows || []).map((r) => [at, r[0], r[1], r[3], r[2], r[9] ? 'Y' : '', r[4] || '', r[5] || '', r[6], r[7], r[8], r[10] || '']);
+      if (rows.length) {
+        sh.getRange(2, 1, rows.length, rows[0].length).setNumberFormat('@').setValues(rows.map((r) => r.map(String)));
       }
     }
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      3.3
+// @version      3.4
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js
@@ -290,10 +290,16 @@
     const head = rows.shift().map((h) => h.replace(/^\ufeff+/, '').trim().toLowerCase());
     const I = (n) => head.indexOf(n);
     if (I('job_nr') < 0 || I('sorted_qty') < 0) throw new Error('ده مش Export بتاع السورتيشن');
-    const jobs = [];
+    const jobs = [], open = [];
     for (const r of rows) {
       if (!/^SJ\w+$/.test(r[I('job_nr')] || '')) continue;
-      if ((r[I('job_status')] || '').trim().toLowerCase() !== 'closed') continue; // المقفول بس
+      const stt = (r[I('job_status')] || '').trim().toLowerCase();
+      if (stt === 'in_progress') { // الجوبات المفتوحة: بنحفظ وقت ما اتفتحت علشان نحسب بقالها قد إيه
+        open.push({ id: r[I('job_nr')], login: (r[I('sorter')] || '').split('@')[0], createdAt: r[I('job_created_at')] || '', startedAt: r[I('job_started_at')] || '',
+          total: +r[I('total_qty')] || 0, sorted: +r[I('sorted_qty')] || 0, pending: +r[I('pending_qty')] || 0, cont: r[I('picking_container')] || '' });
+        continue;
+      }
+      if (stt !== 'closed') continue; // المقفول بس
       const total = +r[I('total_qty')] || 0, sorted = +r[I('sorted_qty')] || 0;
       jobs.push({
         id: r[I('job_nr')], cont: r[I('picking_container')] || '', login: (r[I('sorter')] || '').split('@')[0],
@@ -303,20 +309,20 @@
         reassigned: !!(r[I('reassignment_history')] || '').trim(), unverified: false,
       });
     }
-    return jobs;
+    return { jobs, open };
   }
   async function scanSorting() {
     if (!Object.keys(GM_getValue('names', {})).length) await refreshNames();
     await waitFor(() => /Sorting Summary/.test((document.querySelector('main') || document.body).innerText), 15000);
-    let jobs;
-    try { jobs = await scanSortingExport(); } catch (e) {
+    let jobs, open;
+    try { ({ jobs, open } = await scanSortingExport()); } catch (e) {
       console.error(e); status('⚠ الـ Export ما اشتغلش (' + e.message + ') — هقرا الصفحة بالطريقة القديمة');
       await sleep(1500);
       return scanSortingPages();
     }
     const cards = summaryCards();
     const dateIso = new URLSearchParams(location.search).get('from') || '';
-    const result = { at: new Date().toLocaleString('en-GB'), date: cards.date, dateIso, cards, jobs, source: 'export' };
+    const result = { at: new Date().toLocaleString('en-GB'), date: cards.date, dateIso, cards, jobs, open, source: 'export' };
     GM_setValue('lastSort', result);
     const tot = jobs.reduce((a, j) => a + j.units, 0);
     const cmp = cards.completed ? toNum(cards.completed[0]) : null;
@@ -883,7 +889,8 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
   }
   function buildPayload() {
     const so = GM_getValue('lastSort', null), st = GM_getValue('lastStage', null), stt = GM_getValue('lastStageTotes', null);
-    const sort = so ? { ...so, cards: undefined, jobs: so.jobs.map((j) => { const n = nameFor(j.login); return { ...j, name: n.name, pid: n.id, lead: !!EXTRA_NAMES[j.login.slice(0, 8).toUpperCase()] }; }) } : null;
+    const sortOpen = so && so.open ? { at: so.at, rows: so.open.map((j) => { const n = nameFor(j.login); return [j.id, j.login, n.name, n.id, j.createdAt, j.startedAt, j.total, j.sorted, j.pending, !!EXTRA_NAMES[(j.login || '').slice(0, 8).toUpperCase()], j.cont]; }) } : null;
+    const sort = so ? { ...so, cards: undefined, open: undefined, jobs: so.jobs.map((j) => { const n = nameFor(j.login); return { ...j, name: n.name, pid: n.id, lead: !!EXTRA_NAMES[j.login.slice(0, 8).toUpperCase()] }; }) } : null;
     const stageTotes = stt ? { at: stt.at, rows: stt.rows.map(([login, qty, ds, at, loc, tote]) => { const n = nameFor(login); return [login, n.name, n.id, qty, ds, at, loc, !!EXTRA_NAMES[login.slice(0, 8).toUpperCase()], tote || '']; }) } : null;
     const c = (so && so.cards) || {}, n = (x) => (x ? toNum(x[0]) : 0), pb = (x) => (x && x[1] ? +x[1] : 0);
     const summary = so ? { sortPendingQty: n(c.pending), sortPendingPBs: pb(c.pending), sortInProgQty: n(c.inprog), sortInProgPBs: pb(c.inprog), sortCompletedQty: n(c.completed), sortCompletedPBs: pb(c.completed), sortCardsAt: so.at } : {};
@@ -892,7 +899,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const qc = GM_getValue('lastQc', null);
     if (qc) Object.assign(summary, { qcAt: qc.at, qcDate: qc.date, qcSystematicQty: qc.sys || '', qcCompletePct: qc.pct || '' });
     const qcOut = qc ? { at: qc.at, date: qc.date, rows: qc.rows.map(([login, qty, at, stt, mis, exc, dmg, job, tote]) => { const n = nameFor(login); return [login, n.name, n.id, qty, at, stt, mis, exc, dmg, !!EXTRA_NAMES[login.slice(0, 8).toUpperCase()], job, tote]; }) } : null;
-    return { sort, stage: st, stageTotes, summary, dispatch: dp, qc: qcOut };
+    return { sort, sortOpen, stage: st, stageTotes, summary, dispatch: dp, qc: qcOut };
   }
   function pushData() {
     const url = GM_getValue('syncUrl', ''), key = GM_getValue('syncKey', '');
