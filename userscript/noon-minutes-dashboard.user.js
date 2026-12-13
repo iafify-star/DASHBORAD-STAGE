@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      3.4
+// @version      3.5
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js
@@ -266,12 +266,19 @@
     if (!cb) throw new Error('مش لاقي فلتر Sorting Status');
     cb.dispatchEvent(new W.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' }));
     cb.click();
-    const opt = () => [...document.querySelectorAll('[role=listbox] [role=option]')].find((o) => txt(o) === 'Closed');
-    if (!(await waitFor(opt, 5000))) throw new Error('مش لاقي اختيار Closed');
-    const checked = () => { const c = opt() && opt().querySelector('[role=checkbox]'); return c && c.getAttribute('data-state') === 'checked'; };
-    if (!checked()) {
-      opt().dispatchEvent(new W.PointerEvent('pointerup', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' }));
-      await waitFor(checked, 3000);
+    // لازم Closed (للإنتاجية) و In Progress (للجوبات المفتوحة ووقتها) الاتنين — لينك الصفحة بيفتح على Closed بس
+    for (const label of ['Closed', 'In Progress']) {
+      const opt = () => [...document.querySelectorAll('[role=listbox] [role=option]')].find((o) => txt(o) === label);
+      if (!(await waitFor(opt, 5000))) throw new Error('مش لاقي اختيار ' + label);
+      const checked = () => { const c = opt() && opt().querySelector('[role=checkbox]'); return c && c.getAttribute('data-state') === 'checked'; };
+      if (!checked()) {
+        // الترتيب ده بالظبط اللي بيشتغل مع القايمة دي: click الأول وبعدين pointerup
+        opt().click();
+        await sleep(300);
+        if (!checked()) opt().dispatchEvent(new W.PointerEvent('pointerup', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' }));
+        if (!(await waitFor(checked, 3000))) throw new Error('مقدرتش أعلّم على ' + label);
+        await sleep(200);
+      }
     }
     const lb = document.querySelector('[role=listbox]');
     if (lb) lb.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -283,7 +290,7 @@
   const hm = (ts) => ((ts || '').match(/\d{2}:\d{2}/) || [''])[0];
   const countList = (s) => (s || '').split(',').map((x) => x.trim()).filter(Boolean).length;
   async function scanSortingExport() {
-    status('بفلتر على Closed وبعمل Export...');
+    status('بفلتر على Closed + In Progress وبعمل Export...');
     await ensureClosedFilter();
     const csv = await captureExport();
     const rows = parseCsv(csv.replace(/^\ufeff+/, '').trim());
