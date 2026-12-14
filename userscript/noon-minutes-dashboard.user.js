@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      3.5
+// @version      3.6
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js
@@ -269,7 +269,7 @@
     // لازم Closed (للإنتاجية) و In Progress (للجوبات المفتوحة ووقتها) الاتنين — لينك الصفحة بيفتح على Closed بس
     for (const label of ['Closed', 'In Progress']) {
       const opt = () => [...document.querySelectorAll('[role=listbox] [role=option]')].find((o) => txt(o) === label);
-      if (!(await waitFor(opt, 5000))) throw new Error('مش لاقي اختيار ' + label);
+      if (!(await waitFor(opt, 2500))) continue; // الاختيار مش موجود في القايمة — نكمّل
       const checked = () => { const c = opt() && opt().querySelector('[role=checkbox]'); return c && c.getAttribute('data-state') === 'checked'; };
       if (!checked()) {
         // الترتيب ده بالظبط اللي بيشتغل مع القايمة دي: click الأول وبعدين pointerup
@@ -290,8 +290,11 @@
   const hm = (ts) => ((ts || '').match(/\d{2}:\d{2}/) || [''])[0];
   const countList = (s) => (s || '').split(',').map((x) => x.trim()).filter(Boolean).length;
   async function scanSortingExport() {
-    status('بفلتر على Closed + In Progress وبعمل Export...');
-    await ensureClosedFilter();
+    status('بعمل Export للسورتيشن (Closed + In Progress)...');
+    // اللينك نفسه فيه status=closed,in_progress — ده أضمن من الضغط على الفلتر (اختيارات الفلتر بتتغير في Minutes)
+    if (!/status=[^&]*closed[^&]*in_progress|status=[^&]*in_progress[^&]*closed/i.test(decodeURIComponent(location.search))) {
+      try { await ensureClosedFilter(); } catch (e) { console.warn('filter', e); }
+    }
     const csv = await captureExport();
     const rows = parseCsv(csv.replace(/^\ufeff+/, '').trim());
     const head = rows.shift().map((h) => h.replace(/^\ufeff+/, '').trim().toLowerCase());
@@ -782,7 +785,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
   /* ===================== تحديث كله (بيتنقل بين الصفحات لوحده) ===================== */
   const BASE = 'https://minutes-central-warehouse.noon.team';
   const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-  const sortUrl = (d) => `${BASE}/outbound/sorting?from=${d}&page=1&to=${d}&wh=CAIID02%2CCAIID01&status=closed`;
+  const sortUrl = (d) => `${BASE}/outbound/sorting?from=${d}&page=1&to=${d}&wh=CAIID02%2CCAIID01&status=closed%2Cin_progress`;
   const dispatchUrl = (d) => `${BASE}/outbound/dispatch?from=${d}&page=1&tab=pending-dispatch-view&to=${d}&wh=CAIID02%2CCAIID01`;
   function parseDispatchCsv(text) {
     const rows = parseCsv(text.replace(/^\ufeff+/, '').trim());
