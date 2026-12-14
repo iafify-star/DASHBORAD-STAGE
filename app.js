@@ -600,13 +600,16 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
   // الشيت بيشيل الصفر من الساعة (9:15 بدل 09:15) — بنرجّعها
   const normAt = (s) => { const m = String(s || '').match(/(\d{4}-\d{2}-\d{2})[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?/); return m ? `${m[1]} ${m[2].padStart(2, '0')}:${m[3]}:${m[4] || '00'}` : String(s || ''); };
 
-  async function load() {
+  async function load(silent) {
     const id = LS('dash_sheet') || sheetIdOf(CFG.SHEET);
-    if (!id) return showLogin();
-    $('app').innerHTML = '<div class="loading">Loading data from the sheet...</div>';
+    if (!id) return silent ? null : showLogin();
+    if (!silent) $('app').innerHTML = '<div class="loading">Loading data from the sheet...</div>';
     try {
       const [sum, jobs, totes, disp, qc, sopen, roster, rels] = await Promise.all([tab(id, 'Summary'), tab(id, 'Sort_Jobs'), tab(id, 'Staging_Totes'), tab(id, 'Dispatch_Pallets').catch(() => []), tab(id, 'QC_Totes').catch(() => []), tab(id, 'Sort_Open').catch(() => []), tab(id, 'Roster').catch(() => []), tab(id, 'Pallet_Releases').catch(() => [])]);
       const S = Object.fromEntries(sum.map((r) => [r.Key, r.Value]));
+      // التحديث التلقائي: لو الشيت ما اتغيرش، أو انت بتكتب في البحث، ما نعيدش رسم الصفحة
+      if (silent && DATA && S.updatedAt === DATA.updatedAt) return;
+      if (silent && document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
       const byDate = {};
       for (const r of jobs) {
         if (!r['Sorting ID']) continue;
@@ -638,8 +641,10 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       for (const r of DATA.open) if (r.login && r.name) NAMES[r.login] = { id: r.pid, name: r.name, found: true };
       for (const r of DATA.qc) { NAMES[r.login] = { id: r.pid, name: r.name, found: true }; if (r.lead) EXTRA_NAMES[r.login.slice(0, 8).toUpperCase()] = r.name; }
       for (const t of DATA.stageTotes.rows) { NAMES[t[0]] = { id: t[2], name: t[1], found: true }; if (t[7]) EXTRA_NAMES[t[0].slice(0, 8).toUpperCase()] = t[1]; }
+      const y = window.scrollY;
       render();
-    } catch (e) { showLogin('Could not read the sheet: ' + e.message); }
+      if (silent) window.scrollTo(0, y);
+    } catch (e) { if (!silent) showLogin('Could not read the sheet: ' + e.message); }
   }
 
   const toMin = (hm) => { const m = String(hm || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
@@ -844,7 +849,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
         </div>
         <div class="card" style="margin-top:16px"><h2>🔍 QC productivity <span>${esc(shiftLabel(key))}${DATA.qcInfo ? ' · Export ' + esc(DATA.qcInfo.at) + (DATA.qcInfo.pct ? ' · ' + esc(DATA.qcInfo.pct) + ' complete' : '') : ''}</span></h2>
           <table><tr><th class="n">#</th><th>Name</th><th class="n">Totes</th><th class="n">Units</th><th class="n">Missing</th><th class="n">Excess</th><th class="n">Damaged</th><th></th></tr>${qRows}</table></div>`}
-        <p class="note">Data comes from the DASH BOARD STAGE sheet. It updates when you press "🔄 Refresh all" in the Minutes Central script, then "🔄 Refresh" here. Pick a day from the list to see earlier days.</p>
+        <p class="note">Data comes from the DASH BOARD STAGE sheet. It updates when the Minutes Central script runs "🔄 Refresh all" (by hand or every 20 minutes); this page checks the sheet every minute and shows new numbers by itself. Pick a day from the list to see earlier days.</p>
       </main>`;
     $('sh').onchange = () => { LS('dash_shift', $('sh').value); render(); };
     $('t1').onclick = () => { LS('dash_tab', 'sum'); render(); };
@@ -859,7 +864,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       $('cf').onchange = upd; $('ct').onchange = upd;
     }
     $('dt').onchange = () => { const d = $('dt').value; LS('dash_date', d); if (DATA.byDate[d]) { DATA.sort = { ...DATA.sort, date: d, jobs: DATA.byDate[d] }; render(); } };
-    $('ref').onclick = load;
+    $('ref').onclick = () => load();
     $('out').onclick = () => { LS('dash_sheet', null); showLogin(); };
     const run = (b, fn) => async () => { b.disabled = true; try { await fn(); } catch (e) { status('Error: ' + e.message); } b.disabled = false; };
     $('p1').onclick = run($('p1'), async () => {
@@ -882,4 +887,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
   }
 
   load();
+  // الموقع بيبص على الشيت لوحده كل دقيقة، ولو فيه أرقام جديدة بيعرضها من غير ما تدوس Refresh
+  setInterval(() => { if (!document.hidden && !document.querySelector('button[disabled]')) load(true); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(true); });
 })();

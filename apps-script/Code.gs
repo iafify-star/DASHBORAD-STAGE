@@ -15,6 +15,15 @@
  * الموقع بيقرا التابات دي مباشرة من الشيت.
  */
 
+// بيمسح صفوف التاريخ ده ويكتب الجديدة — كله في كتابة واحدة (أسرع بكتير من مسح صف صف)
+function replaceDay(sh, date, rows) {
+  const last = sh.getLastRow(), ncol = Math.max(sh.getLastColumn(), rows[0].length);
+  const old = last > 1 ? sh.getRange(2, 1, last - 1, ncol).getDisplayValues().filter((r) => r[0] !== date) : [];
+  const all = old.map((r) => r.slice(0, rows[0].length)).concat(rows.map((r) => r.map((x) => String(x == null ? '' : x))));
+  if (last > 1) sh.getRange(2, 1, last - 1, ncol).clearContent();
+  if (all.length) sh.getRange(2, 1, all.length, rows[0].length).setNumberFormat('@').setValues(all);
+}
+
 function doPost(e) {
   let body;
   try { body = JSON.parse(e.postData.contents); } catch (err) { return out_({ ok: false, error: 'bad json' }); }
@@ -32,16 +41,9 @@ function doPost(e) {
     if (d.sort && d.sort.jobs && d.sort.jobs.length) {
       const sh = ss.getSheetByName('Sort_Jobs');
       const date = d.sort.dateIso || d.sort.date || '';
-      const last = sh.getLastRow();
-      if (last > 1) {
-        const dates = sh.getRange(2, 1, last - 1, 1).getDisplayValues();
-        for (let i = dates.length - 1; i >= 0; i--) if (dates[i][0] === date) sh.deleteRow(i + 2);
-      }
       const rows = d.sort.jobs.map((j) => [date, j.id, j.login, j.pid, j.name, j.lead ? 'Y' : '', j.created, j.done,
         j.units, j.shown, j.missing, j.totes, j.pallets, j.cont || '']);
-      const start = sh.getLastRow() + 1;
-      sh.getRange(start, 1, rows.length, 8).setNumberFormat('@'); // التاريخ والأوقات كنص
-      sh.getRange(start, 1, rows.length, rows[0].length).setValues(rows);
+      replaceDay(sh, date, rows);
     }
 
     // ---------- Staging_Totes ----------
@@ -107,18 +109,10 @@ function doPost(e) {
       const sh = ss.getSheetByName('QC_Totes') || ss.insertSheet('QC_Totes');
       if (sh.getLastRow() < 1) sh.appendRow(H);
       const date = d.qc.date || '';
-      const last = sh.getLastRow();
-      if (last > 1) {
-        const dates = sh.getRange(2, 1, last - 1, 1).getDisplayValues();
-        for (let i = dates.length - 1; i >= 0; i--) if (dates[i][0] === date) sh.deleteRow(i + 2);
-      }
       const at = d.qc.at || now;
       // r = [login, name, pid, qty, startedAt, status, missing, excess, damaged, lead, job, tote]
       const rows = d.qc.rows.map((r) => [date, at, r[0], r[2], r[1], r[9] ? 'Y' : '', r[10] || '', r[11] || '', r[3], r[4] || '', r[5] || '', r[6], r[7], r[8]]);
-      const start = sh.getLastRow() + 1;
-      sh.getRange(start, 1, rows.length, 2).setNumberFormat('@');
-      sh.getRange(start, 10, rows.length, 1).setNumberFormat('@');
-      sh.getRange(start, 1, rows.length, rows[0].length).setValues(rows);
+      replaceDay(sh, date, rows);
     }
 
     // ---------- Summary ----------
