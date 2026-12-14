@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      4.0
+// @version      4.1
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js
@@ -826,6 +826,9 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     GM_setValue('palletRel', cache);
   }
   /* البيكينج: كل جوبات اليوم من نفس الـ API اللي صفحة Picking Jobs View بتستخدمه (طلب واحد) */
+  // الكمية اللي اتبيّكت فعلًا = مجموع الـ reports اللي حالتها picked (زي عمود Picked Qty في الصفحة: "432 / 253 Reports").
+  // picked_items_qty بتاع الـ API في جوبات الـ Batch بيبقى كمية الـ batch كلها مش اللي البيكر لمّه.
+  const pickedQty = (x) => Array.isArray(x.reports) ? x.reports.filter((r) => /^picked$/i.test(r.status || '')).reduce((a, r) => a + (+r.qty || 0), 0) : 0;
   async function fetchPicking(date) {
     const W = (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window);
     const r = await W.fetch('/_svc/mx-instant-api-cwm/web-tool/picking-jobs-view', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
@@ -834,7 +837,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const j = await r.json();
     const pad = (n) => String(n).padStart(2, '0');
     const loc = (iso) => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
-    const rows = (j.data || []).filter((x) => x.picker).map((x) => [x.picking_job_nr, (x.picker || '').split('@')[0], x.picking_type || '', x.zone || '', x.status || '', +x.picked_items_qty || 0, loc(x.created_at), loc(x.job_close_time)]);
+    const rows = (j.data || []).filter((x) => x.picker).map((x) => [x.picking_job_nr, (x.picker || '').split('@')[0], x.picking_type || '', x.zone || '', x.status || '', pickedQty(x), loc(x.created_at), loc(x.job_close_time)]);
     GM_setValue('lastPick', { at: new Date().toLocaleString('en-GB'), date, rows });
     return rows.length;
   }
