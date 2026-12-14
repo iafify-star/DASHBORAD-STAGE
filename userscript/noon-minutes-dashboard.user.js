@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      3.6
+// @version      3.7
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js
@@ -819,8 +819,8 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
   }
   const qcTotes = () => { const s = GM_getValue('lastQc', null); return s ? s.rows.filter((r) => /complete/i.test(r[3])).map(([login, qty, at, , missing, excess, damaged]) => ({ login, qty, at, missing, excess, damaged, hm: (at || '').slice(11, 16) })) : []; };
   const stageUrl = (d) => `${BASE}/outbound/staging?from=${d}&page=1&tab=staging-view&to=${d}&wh=CAIID02%2CCAIID01`;
-  function startRefreshAll(date) {
-    GM_setValue('job', { step: 'sort', date, startedAt: Date.now() });
+  function startRefreshAll(date, auto) {
+    GM_setValue('job', { step: 'sort', date, startedAt: Date.now(), auto: !!auto });
     location.href = sortUrl(date);
   }
   async function continueJob() {
@@ -871,8 +871,8 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
         } catch (e) { console.error(e); status('⚠ الـ QC ما اتقراش: ' + e.message); }
         GM_setValue('job', null);
         GM_setValue('lastRefresh', new Date().toLocaleString('en-GB'));
-        status('✔ اتحدّث كله');
-        openDashboard();
+        status('✔ اتحدّث كله' + (job.auto ? ' (تلقائي)' : ''));
+        if (!job.auto) openDashboard(); // التحديث التلقائي ما بيفتحش الداش بورد علشان ما يغطيش الشاشة
         if (GM_getValue('syncUrl', '')) pushData();
       }
     } catch (e) {
@@ -1225,8 +1225,42 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     }
     addBtn('🔄 حدّث الأسامي من الشيت', refreshNames);
   }
+  /* ===================== تحديث تلقائي كل 20 دقيقة ===================== */
+  const AUTO_MIN = 20;
+  const autoOn = () => !!GM_getValue('autoRefresh', false);
+  function autoLabel() {
+    if (!autoOn()) return '⏱️ تحديث تلقائي كل 20 دقيقة: مقفول';
+    const next = GM_getValue('autoLastAt', 0) + AUTO_MIN * 60000;
+    const m = Math.max(0, Math.ceil((next - Date.now()) / 60000));
+    return `⏱️ تحديث تلقائي: شغّال — الجاي بعد ${m} دقيقة`;
+  }
+  function autoTick() {
+    const b = panel.querySelector('#nm-auto');
+    if (b) { b.textContent = autoLabel(); b.style.background = autoOn() ? '#1F8F4E' : '#33333a'; }
+    if (!autoOn() || GM_getValue('job', null) || panel.style.display === 'none') return;
+    if (Date.now() - GM_getValue('autoLastAt', 0) < AUTO_MIN * 60000) return;
+    GM_setValue('autoLastAt', Date.now());
+    status('⏱️ تحديث تلقائي...');
+    startRefreshAll(todayStr(), true);
+  }
+  function addAutoBtn() {
+    if (panel.querySelector('#nm-auto') || panel.style.display === 'none') return;
+    const b = document.createElement('button');
+    b.id = 'nm-auto';
+    b.style.cssText = 'border:0;border-radius:8px;padding:7px 10px;cursor:pointer;font:bold 13px Tahoma,sans-serif;background:#33333a;color:#fff';
+    b.onclick = () => {
+      const on = !autoOn();
+      GM_setValue('autoRefresh', on);
+      if (on) GM_setValue('autoLastAt', Date.now()); // أول تحديث بعد 20 دقيقة (دوس حدّث كله لو عايزه دلوقتي)
+      status(on ? '⏱️ التحديث التلقائي اشتغل — سيب التابة دي مفتوحة' : '⏱️ التحديث التلقائي اتقفل');
+      autoTick();
+    };
+    panel.querySelector('#nm-btns').appendChild(b);
+    autoTick();
+  }
   renderButtons();
-  setInterval(renderButtons, 1000);
+  setInterval(() => { renderButtons(); addAutoBtn(); }, 1000);
+  setInterval(autoTick, 15000);
   continueJob();
   const at = GM_getValue('namesAt', '');
   status(at ? `الأسامي متحدّثة: ${at}` : 'جاهز ✔');
