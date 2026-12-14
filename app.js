@@ -625,7 +625,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       DATA = {
         updatedAt: S.updatedAt, dates, byDate,
         dispatch: disp.length ? { at: disp[0]['Read At'], pallets: disp.filter((r) => r['Pallet ID']).map((r) => [r['Pallet ID'], r['DS Code'], r.Branch, num(r.Qty), num(r.Totes), r['Released At'], r['Aging (h)'], r['Current Loc']]) } : null,
-        qc: qc.filter((r) => r.Login).map((r) => ({ login: r.Login, name: r.Name, pid: r['Staff ID'], lead: r.Lead === 'Y', date: r.Date, qty: num(r.Qty), at: normAt(r['Started At']), status: r.Status || '', missing: num(r.Missing), excess: num(r.Excess), damaged: num(r.Damaged) })).map((r) => ({ ...r, hm: r.at.slice(11, 16) })),
+        qc: qc.filter((r) => r.Login).map((r) => ({ login: r.Login, name: r.Name, pid: r['Staff ID'], lead: r.Lead === 'Y', date: r.Date, qty: num(r.Qty), at: normAt(r['Started At']), job: r['QC Job'] || '', tote: r['Source Tote'] || '', status: r.Status || '', missing: num(r.Missing), excess: num(r.Excess), damaged: num(r.Damaged) })).map((r) => ({ ...r, hm: r.at.slice(11, 16) })),
         open: sopen.filter((r) => /^SJ/.test(r['Sorting ID'] || '')).map((r) => ({ id: r['Sorting ID'], login: r.Login, name: r.Name, pid: r['Staff ID'], lead: r.Lead === 'Y', createdAt: normAt(r['Created At']), startedAt: normAt(r['Started At']), total: num(r['Total Qty']), sorted: num(r['Sorted Qty']), pending: num(r['Pending Qty']), readAt: r['Read At'] })),
         roster: roster.filter((r) => /^[A-Za-z]{3}\d{5}/.test(r['Employee ID'] || '')).map((r) => ({ id: r['Employee ID'], name: r.Name, team: r.Team || '', sub: r['Sub-Team'] || '', shift: r.Shift || '', active: r.Status || '', today: (r.Today || '').toUpperCase(), date: r.Date, readAt: r['Read At'] })),
         releases: rels.filter((r) => /^FPIC|^\w{6,}$/.test(r['Pallet ID'] || '') && r.Login).map((r) => ({ pallet: r['Pallet ID'], login: r.Login, name: r.Name, pid: r['Staff ID'], at: normAt(r['Released At']), ds: r['DS Code'], branch: r.Branch, qty: num(r.Qty), totes: num(r.Totes) })),
@@ -759,8 +759,39 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       <div class="card"><h2>🚫 Not present <span>${abs.length} people</span></h2>
       <table><tr><th>Name</th><th>Planned</th><th>Attendance</th></tr>${abs.map((r) => `<tr><td><b>${esc(r.name)}</b><div class="id">${esc(r.id)}</div></td><td>${esc(r.sub || r.team)} · ${esc(r.shift)}</td><td>${att(r)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">Everyone is present</td></tr>'}</table></div>`;
   }
-  function jobsTab(sf) {
-    return openJobsCard() + jobsDone(sf);
+  function jobsTab(sf, qcT, label) {
+    return openJobsCard() + jobsDone(sf) + qcTimes(qcT || [], label);
+  }
+  // وقت جوبات الـ QC: Minutes بيدّي وقت بداية كل جوبة بس (مفيش وقت نهاية)،
+  // فبنحسب "من بداية جوبة لبداية اللي بعدها" لكل واحد — ده وقت الجوبة + الوقت اللي بينها وبين اللي بعدها
+  function qcTimes(qcT, label) {
+    const BREAK = 15; // أكتر من 15 دقيقة بين جوبتين = وقفة
+    const by = {};
+    for (const t of qcT) { if (EXTRA_NAMES[key8(t.login)]) continue; (by[t.login] ||= []).push({ ...t, ms: tsMs(t.at) }); }
+    const people = Object.entries(by).map(([login, jobs]) => {
+      jobs.sort((a, b) => a.ms - b.ms);
+      jobs.forEach((j, i) => { j.gap = i < jobs.length - 1 ? (jobs[i + 1].ms - j.ms) / 60000 : null; });
+      const cyc = jobs.map((j) => j.gap).filter((g) => g !== null);
+      const work = cyc.filter((g) => g <= BREAK), brk = cyc.filter((g) => g > BREAK);
+      const span = jobs.length > 1 ? (jobs[jobs.length - 1].ms - jobs[0].ms) / 60000 : 0;
+      const units = jobs.reduce((a, j) => a + j.qty, 0);
+      const med = (a) => { if (!a.length) return null; const b = [...a].sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
+      return { login, ...nameFor(login), jobs, units, avg: work.length ? work.reduce((a, b) => a + b, 0) / work.length : null, med: med(work),
+        fast: work.length ? Math.min(...work) : null, slow: work.length ? Math.max(...work) : null, brk, brkTot: brk.reduce((a, b) => a + b, 0), span,
+        tph: span - brk.reduce((a, b) => a + b, 0) > 0 ? (jobs.length - 1) / ((span - brk.reduce((a, b) => a + b, 0)) / 60) : 0 };
+    }).sort((a, b) => b.jobs.length - a.jobs.length);
+    if (!people.length) return '<div class="card" style="margin-top:16px"><h2>🔍 QC job times</h2><div class="empty">No QC in this period</div></div>';
+    const hm = (ms) => new Date(ms).toTimeString().slice(0, 5);
+    const sum = people.map((p, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(p.name)}</b><div class="id">${esc(p.id)}</div></td><td class="n">${p.jobs.length}</td><td class="n">${fmt(p.units)}</td>
+      <td class="n">${hm(p.jobs[0].ms)} → ${hm(p.jobs[p.jobs.length - 1].ms)}</td><td class="n big">${hmStr(p.avg)}</td><td class="n">${hmStr(p.fast)}</td><td class="n">${hmStr(p.slow)}</td>
+      <td class="n ${p.brk.length ? 'late' : ''}">${p.brk.length ? `${p.brk.length} · ${hmStr(p.brkTot)}` : '—'}</td><td class="n">${p.tph ? p.tph.toFixed(1) : '—'}</td></tr>`).join('');
+    const det = people.map((p) => `<div class="card jt"><h2>${esc(p.name)} <span>${p.jobs.length} QC jobs · avg ${hmStr(p.avg)} per job${p.brk.length ? ` · ${p.brk.length} breaks (${hmStr(p.brkTot)})` : ''}</span></h2>
+      <table><tr><th class="n">#</th><th>QC Job</th><th class="n">Started</th><th class="n">Units</th><th class="n">Until next job</th></tr>
+      ${p.jobs.map((j, i) => `<tr class="${j.gap !== null && j.gap > BREAK ? 'w-none' : ''}"><td class="n">${i + 1}</td><td class="id">${esc(j.job || j.tote || '')}</td><td class="n">${hm(j.ms)}</td><td class="n">${fmt(j.qty)}</td><td class="n big">${j.gap === null ? '— last' : hmStr(j.gap) + (j.gap > BREAK ? ' ⏸️' : '')}</td></tr>`).join('')}</table></div>`).join('');
+    return `<div class="card" style="margin-top:16px"><h2>🔍 QC job times per person <span>${esc(label)}</span></h2>
+      <table><tr><th class="n">#</th><th>Name</th><th class="n">Jobs</th><th class="n">Units</th><th class="n">From → to</th><th class="n">Avg per job</th><th class="n">Fastest</th><th class="n">Slowest</th><th class="n">Breaks (15m+)</th><th class="n">Jobs/hour</th></tr>${sum}</table>
+      <p class="note">Minutes gives only the time each QC job <b>started</b> (no end time). So "per job" = from one job's start to the next job's start (the job itself + the time before the next one). A gap over 15 minutes counts as a break (red ⏸️) and is left out of the average and jobs/hour.</p></div>
+      <div class="jgrid">${det}</div>`;
   }
   function jobsDone(sf) {
     if (!sf || !sf.jobs.length) return '<div class="card"><div class="empty">No completed jobs in this period</div></div>';
@@ -825,7 +856,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
           <button class="g" id="out" title="Change sheet">⚙️ Sheet</button>
         </div></header>
       <main>
-        <div class="tabs"><button class="tab ${tabNow === 'sum' ? 'on' : ''}" id="t1">📊 Summary</button><button class="tab ${tabNow === 'jobs' ? 'on' : ''}" id="t2">⏱️ Sort job times</button><button class="tab ${tabNow === 'who' ? 'on' : ''}" id="t3">👥 Who's where</button></div>
+        <div class="tabs"><button class="tab ${tabNow === 'sum' ? 'on' : ''}" id="t1">📊 Summary</button><button class="tab ${tabNow === 'jobs' ? 'on' : ''}" id="t2">⏱️ Job times</button><button class="tab ${tabNow === 'who' ? 'on' : ''}" id="t3">👥 Who's where</button></div>
         <div class="kpis">
           ${kpi('Sortation — done', sf ? fmt(sU) : '—', sf ? `units · ${fmt(sTo)} totes · ${sf.jobs.length} jobs · ${esc(shiftLabel(key))}` : 'No data', 'dark')}
           ${kpi('Sortation — remaining', DATA.rem ? fmt(DATA.rem.qty) : '—', DATA.rem ? `units · pending ${fmt(DATA.rem.pend)} · in progress ${fmt(DATA.rem.prog)} · live` : 'Run Refresh all in Minutes')}
@@ -841,7 +872,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
           <button class="g" id="p4">Jobs CSV</button>
           <span class="msg" id="msg"></span>
         </div>
-        ${tabNow === 'who' ? whoTab({ stT, sf, qcT, label: shiftLabel(key), key, date: selDate }) : tabNow === 'jobs' ? jobsTab(sf) : `<div class="cols">
+        ${tabNow === 'who' ? whoTab({ stT, sf, qcT, label: shiftLabel(key), key, date: selDate }) : tabNow === 'jobs' ? jobsTab(sf, qcT, shiftLabel(key)) : `<div class="cols">
           <div class="card"><h2>🏆 Sortation productivity <span>${sf ? esc(sf.date || '') + ' · ' + esc(sf.shiftLabel) : ''}</span></h2>
             <table><tr><th class="n">#</th><th>Sorter</th><th class="n">Jobs</th><th class="n">Totes</th><th class="n">Units</th><th></th></tr>${sRows}</table></div>
           <div class="card"><h2>📦 Staging productivity <span>${esc(shiftLabel(key))} · Export ${esc((DATA.stageTotes || {}).at || '—')}</span></h2>
