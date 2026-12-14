@@ -605,7 +605,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     if (!id) return showLogin();
     $('app').innerHTML = '<div class="loading">Loading data from the sheet...</div>';
     try {
-      const [sum, jobs, totes, disp, qc, sopen, roster] = await Promise.all([tab(id, 'Summary'), tab(id, 'Sort_Jobs'), tab(id, 'Staging_Totes'), tab(id, 'Dispatch_Pallets').catch(() => []), tab(id, 'QC_Totes').catch(() => []), tab(id, 'Sort_Open').catch(() => []), tab(id, 'Roster').catch(() => [])]);
+      const [sum, jobs, totes, disp, qc, sopen, roster, rels] = await Promise.all([tab(id, 'Summary'), tab(id, 'Sort_Jobs'), tab(id, 'Staging_Totes'), tab(id, 'Dispatch_Pallets').catch(() => []), tab(id, 'QC_Totes').catch(() => []), tab(id, 'Sort_Open').catch(() => []), tab(id, 'Roster').catch(() => []), tab(id, 'Pallet_Releases').catch(() => [])]);
       const S = Object.fromEntries(sum.map((r) => [r.Key, r.Value]));
       const byDate = {};
       for (const r of jobs) {
@@ -625,6 +625,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
         qc: qc.filter((r) => r.Login).map((r) => ({ login: r.Login, name: r.Name, pid: r['Staff ID'], lead: r.Lead === 'Y', date: r.Date, qty: num(r.Qty), at: normAt(r['Started At']), status: r.Status || '', missing: num(r.Missing), excess: num(r.Excess), damaged: num(r.Damaged) })).map((r) => ({ ...r, hm: r.at.slice(11, 16) })),
         open: sopen.filter((r) => /^SJ/.test(r['Sorting ID'] || '')).map((r) => ({ id: r['Sorting ID'], login: r.Login, name: r.Name, pid: r['Staff ID'], lead: r.Lead === 'Y', createdAt: normAt(r['Created At']), startedAt: normAt(r['Started At']), total: num(r['Total Qty']), sorted: num(r['Sorted Qty']), pending: num(r['Pending Qty']), readAt: r['Read At'] })),
         roster: roster.filter((r) => /^[A-Za-z]{3}\d{5}/.test(r['Employee ID'] || '')).map((r) => ({ id: r['Employee ID'], name: r.Name, team: r.Team || '', sub: r['Sub-Team'] || '', shift: r.Shift || '', active: r.Status || '', today: (r.Today || '').toUpperCase(), date: r.Date, readAt: r['Read At'] })),
+        releases: rels.filter((r) => /^FPIC|^\w{6,}$/.test(r['Pallet ID'] || '') && r.Login).map((r) => ({ pallet: r['Pallet ID'], login: r.Login, name: r.Name, pid: r['Staff ID'], at: normAt(r['Released At']), ds: r['DS Code'], branch: r.Branch, qty: num(r.Qty), totes: num(r.Totes) })),
         qcInfo: S.qcAt ? { at: S.qcAt, sys: S.qcSystematicQty, pct: S.qcCompletePct, date: S.qcDate } : null,
         rem: S.sortPendingQty !== undefined && S.sortPendingQty !== '' ? { pend: num(S.sortPendingQty), prog: num(S.sortInProgQty), qty: num(S.sortPendingQty) + num(S.sortInProgQty), at: S.sortCardsAt } : null,
         sort: sel ? { date: sel, at: S.sortScannedAt, jobs: byDate[sel] } : null,
@@ -664,6 +665,43 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
   const key8 = (x) => String(x || '').slice(0, 8).toUpperCase();
   const PRESENT = { P: 'Present', L1: 'Late ≤1h', L2: 'Late >1h', LE: 'Left early', WPH: 'Worked holiday' };
   const ABSENT = { NS: 'No-show', A: 'Absent (informed)', S: 'Sick', V: 'Leave', WO: 'Week off', '': 'Not marked yet' };
+  // كل اللي عمله يوزر طول اليوم (كل الورديات) في اليوم المختار
+  function personCard(q, ctx) {
+    q = String(q).trim(); if (!q) return '';
+    const day = ctx.date || '';
+    const pool = new Map();
+    const note = (login, name, id) => { if (!login) return; const k = key8(login); if (!pool.has(k)) pool.set(k, { k, login, name: name || nameFor(login).name, id: id || nameFor(login).id }); };
+    for (const r of DATA.roster || []) note(r.id, r.name, r.id);
+    for (const t of (DATA.stageTotes && DATA.stageTotes.rows) || []) note(t[0], t[1], t[2]);
+    for (const j of (DATA.sort && DATA.sort.jobs) || []) note(j.login, j.name, j.pid);
+    for (const t of DATA.qc || []) note(t.login, t.name, t.pid);
+    for (const p of DATA.releases || []) note(p.login, p.name, p.pid);
+    const ql = q.toLowerCase(), qk = key8(q);
+    let hits = [...pool.values()].filter((p) => (qk.length >= 6 && p.k.startsWith(qk)) || (p.name || '').toLowerCase().includes(ql) || (p.login || '').toLowerCase().includes(ql));
+    if (!hits.length) return `<div class="pcard"><div class="empty">No one found for "${esc(q)}"</div></div>`;
+    if (hits.length > 1 && !hits.some((h) => h.k === qk)) return `<div class="pcard"><b>${hits.length} matches</b> — click one: ${hits.slice(0, 20).map((h) => `<button class="g pick" data-q="${esc(h.k)}">${esc(h.name)} · ${esc(h.k)}</button>`).join(' ')}</div>`;
+    const P = hits.find((h) => h.k === qk) || hits[0], K = P.k;
+    const onDay = (at) => !day || (at || '').slice(0, 10) === day;
+    const st = ((DATA.stageTotes && DATA.stageTotes.rows) || []).filter((t) => key8(t[0]) === K && onDay(normAt(t[5]))).map((t) => ({ qty: +t[3] || 0, ds: t[4], at: normAt(t[5]) }));
+    const so = ((DATA.sort && DATA.sort.jobs) || []).filter((j) => key8(j.login) === K);
+    const op = (DATA.open || []).filter((j) => key8(j.login) === K);
+    const qc = (DATA.qc || []).filter((t) => key8(t.login) === K && /complete/i.test(t.status) && onDay(t.at));
+    const pl = (DATA.releases || []).filter((p) => key8(p.login) === K && onDay(p.at));
+    const ro = (DATA.roster || []).find((r) => key8(r.id) === K);
+    const span = (arr) => { const ts = arr.filter(Boolean).sort(); return ts.length ? `${ts[0].slice(11, 16)} → ${ts[ts.length - 1].slice(11, 16)}` : '—'; };
+    const hours = {}; for (const t of st) { const h = t.at.slice(11, 13); (hours[h] ||= [0, 0]); hours[h][0]++; hours[h][1] += t.qty; }
+    const sU = so.reduce((a, j) => a + j.units, 0), stQ = st.reduce((a, t) => a + t.qty, 0), qQ = qc.reduce((a, t) => a + t.qty, 0), pQ = pl.reduce((a, p) => a + p.qty, 0);
+    const box = (k, v, d) => `<div class="pb"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
+    return `<div class="pcard"><h3>${esc(P.name)} <span class="id">${esc(P.id || K)}</span>${ro ? ` <span class="tag">${esc(ro.sub || ro.team)} · ${esc(ro.shift)} · today ${esc(ro.today || 'not marked')}</span>` : ''} <span class="tag">${esc(day || '')} · full day, all shifts</span></h3>
+      <div class="pbs">${box('Sortation', fmt(sU), `units · ${so.length} jobs closed${op.length ? ` · ${op.length} open now` : ''} · ${span(so.map((j) => `${day} ${j.done}`))}`)}
+      ${box('Staging', fmt(st.length), `totes · ${fmt(stQ)} units · ${new Set(st.map((t) => t.ds)).size} DS · ${span(st.map((t) => t.at))}`)}
+      ${box('QC', fmt(qc.length), `totes · ${fmt(qQ)} units · ${qc.reduce((a, t) => a + t.missing + t.excess + t.damaged, 0)} issues · ${span(qc.map((t) => t.at))}`)}
+      ${box('Pallets released', fmt(pl.length), `pallets · ${fmt(pQ)} units · ${span(pl.map((p) => p.at))}`)}</div>
+      ${Object.keys(hours).length ? `<div class="ph"><b>Staging by hour:</b> ${Object.keys(hours).sort().map((h) => `<span>${h}:00 <b>${hours[h][0]}</b> totes</span>`).join('')}</div>` : ''}
+      ${so.length || op.length ? `<h4>Sort jobs</h4><table><tr><th>Sorting ID</th><th class="n">Created</th><th class="n">Completed</th><th class="n">Units</th></tr>${op.map((j) => `<tr class="w-idle"><td class="id">${esc(j.id)}</td><td class="n">${esc(j.createdAt.slice(11, 16))}</td><td class="n">open · ${elapsedStr(Date.now() - tsMs(j.createdAt))}</td><td class="n">${fmt(j.sorted)} / ${fmt(j.total)}</td></tr>`).join('')}${so.map((j) => `<tr><td class="id">${esc(j.id)}</td><td class="n">${esc(j.created)}</td><td class="n">${esc(j.done)}</td><td class="n">${fmt(j.units)}</td></tr>`).join('')}</table>` : ''}
+      ${pl.length ? `<h4>Pallets released</h4><table><tr><th>Pallet</th><th>Branch</th><th class="n">Released</th><th class="n">Totes</th><th class="n">Qty</th></tr>${pl.sort((a, b) => a.at.localeCompare(b.at)).map((p) => `<tr><td class="id">${esc(p.pallet)}</td><td>${esc(p.branch || p.ds)} <span class="id">${esc(p.ds)}</span></td><td class="n">${esc(p.at.slice(11, 16))}</td><td class="n">${fmt(p.totes)}</td><td class="n">${fmt(p.qty)}</td></tr>`).join('')}</table>` : ''}
+      <p class="note">Sortation is the selected day (closed jobs). Pallets released are only the ones seen in Pending Dispatch during a refresh — a pallet dispatched before the next refresh may be missed.</p></div>`;
+  }
   function whoTab(ctx) {
     const R = DATA.roster || [];
     if (!R.length) return '<div class="card"><div class="empty">No attendance yet — press "🔄 Refresh all" in Minutes (script v3.8+) so it reads the attendance sheet.</div></div>';
@@ -677,6 +715,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     for (const t of ctx.stT) add(t.login, 'Staging', tsMs(t.at), 1, 'totes');
     if (ctx.sf) for (const j of ctx.sf.jobs) add(j.login, 'Sortation', tsMs(`${ctx.sf.dateIso || ctx.sf.date} ${j.done || j.created}`), j.units, 'units');
     for (const t of ctx.qcT) add(t.login, 'QC', tsMs(t.at), 1, 'totes');
+    for (const p of (DATA.releases || []).filter((p) => (!ctx.date || p.at.slice(0, 10) === ctx.date) && inShift(p.at.slice(11, 16), ctx.key))) add(p.login, 'Pallets', tsMs(p.at), 1, 'released');
     const openBy = {}; for (const j of DATA.open || []) openBy[key8(j.login)] = j;
     let ref = tsMs(DATA.updatedAt) || Date.now();
     for (const a of Object.values(act)) for (const v of Object.values(a)) if (v.last > ref) ref = v.last;
@@ -690,7 +729,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       if (op) { st = 'Working'; cls = 'ok'; where = `Sortation — job open ${elapsedStr(ref - tsMs(op.createdAt))}`; }
       else if (ws2.length && ref - ws2[0][1].last <= 30 * 60000) { st = 'Working'; cls = 'ok'; where = `${ws2[0][0]} — last ${ago(ws2[0][1].last)} ago`; }
       else if (ws2.length) { st = 'Idle'; cls = 'idle'; where = `Last: ${ws2[0][0]} — ${ago(ws2[0][1].last)} ago`; }
-      else { st = present ? 'No activity' : '—'; cls = present ? 'none' : 'abs'; where = present ? 'Not seen in Sortation / Staging / QC' : ''; }
+      else { st = present ? 'No activity' : '—'; cls = present ? 'none' : 'abs'; where = present ? 'Not seen in Sortation / Staging / QC / Pallets' : ''; }
       return { ...r, k, present, st, cls, where, done, rank: { ok: 0, idle: 1, none: 2, abs: 3 }[cls] };
     });
     const pres = rows.filter((r) => r.present || r.cls === 'ok' || r.cls === 'idle').sort((x, y) => x.rank - y.rank || x.name.localeCompare(y.name));
@@ -703,11 +742,13 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     const sel = (id, v, opts) => `<select id="${id}">${opts.map(([k, l]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
     return `<div class="card" style="margin-bottom:16px"><h2>👥 Stage · Night — who is working where <span>attendance ${esc(R[0].date || '')} (read ${esc(R[0].readAt || '')}) · activity ${esc(ctx.label)} · as of ${esc(DATA.updatedAt || '')}</span></h2>
       <div class="whof">Sub-Team: Stage · Shift: Night</div>
+      <div class="whos"><input id="wq" placeholder="🔎 Search a user, ID or name — e.g. mak50292mts" value="${esc(LS('who_q') || '')}"><button class="y" id="wqb">Show full day</button>${LS('who_q') ? '<button class="g" id="wqc">✕ Clear</button>' : ''}</div>
+      ${LS('who_q') ? personCard(LS('who_q'), ctx) : ''}
       <div class="whok"><b>${pres.length}</b> present · <b class="g1">${cnt('ok')}</b> working · <b class="g2">${cnt('idle')}</b> idle (no scan for 30+ min) · <b class="g3">${cnt('none')}</b> no activity · <b>${abs.length}</b> not present</div>
       <table><tr><th>Name</th><th>Planned</th><th>Attendance</th><th>Status</th><th>Working now / last seen</th><th>Done this period</th></tr>
       ${pres.map((r) => `<tr class="w-${r.cls}"><td><b>${esc(r.name)}</b><div class="id">${esc(r.id)}</div></td><td>${esc(r.sub || r.team)}<div class="id">${esc(r.shift)}</div></td><td>${att(r)}</td><td><b>${badge[r.cls]}</b></td><td>${esc(r.where)}</td><td>${esc(r.done) || '—'}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Nobody present in this list</td></tr>'}
       </table>
-      <p class="note">Working = scanned in Sortation, Staging or QC in the last 30 minutes before the last refresh, or has a sort job open now. Idle = worked earlier in this period but nothing in the last 30 minutes. Picking, dispatch and other work are not tracked here yet.</p></div>
+      <p class="note">Working = scanned in Sortation, Staging, QC or released a pallet in the last 30 minutes before the last refresh, or has a sort job open now. Idle = worked earlier in this period but nothing in the last 30 minutes. Picking, dispatch and other work are not tracked here yet.</p></div>
       ${others.length ? `<div class="card" style="margin-bottom:16px"><h2>➕ Did staging but not in this list <span>${others.length} people</span></h2>
       <table><tr><th>Name</th><th>Their team / shift</th><th class="n">Totes</th><th>Last</th></tr>${others.map((o) => `<tr><td><b>${esc(o.name)}</b><div class="id">${esc(o.k)}</div></td><td>${esc(o.team)}</td><td class="n big">${fmt(o.n)}</td><td>${ago(o.last)} ago</td></tr>`).join('')}</table></div>` : ''}
       <div class="card"><h2>🚫 Not present <span>${abs.length} people</span></h2>
@@ -795,7 +836,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
           <button class="g" id="p4">Jobs CSV</button>
           <span class="msg" id="msg"></span>
         </div>
-        ${tabNow === 'who' ? whoTab({ stT, sf, qcT, label: shiftLabel(key) }) : tabNow === 'jobs' ? jobsTab(sf) : `<div class="cols">
+        ${tabNow === 'who' ? whoTab({ stT, sf, qcT, label: shiftLabel(key), key, date: selDate }) : tabNow === 'jobs' ? jobsTab(sf) : `<div class="cols">
           <div class="card"><h2>🏆 Sortation productivity <span>${sf ? esc(sf.date || '') + ' · ' + esc(sf.shiftLabel) : ''}</span></h2>
             <table><tr><th class="n">#</th><th>Sorter</th><th class="n">Jobs</th><th class="n">Totes</th><th class="n">Units</th><th></th></tr>${sRows}</table></div>
           <div class="card"><h2>📦 Staging productivity <span>${esc(shiftLabel(key))} · Export ${esc((DATA.stageTotes || {}).at || '—')}</span></h2>
@@ -810,7 +851,9 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     $('t2').onclick = () => { LS('dash_tab', 'jobs'); render(); };
     $('t3').onclick = () => { LS('dash_tab', 'who'); render(); };
     if ($('wt')) $('wt').onchange = () => { LS('who_team', $('wt').value); render(); };
-    if ($('wsh')) $('wsh').onchange = () => { LS('who_shift', $('wsh').value); render(); };
+    if ($('wqb')) { const go = () => { LS('who_q', $('wq').value.trim()); render(); }; $('wqb').onclick = go; $('wq').onkeydown = (e) => { if (e.key === 'Enter') go(); }; }
+    if ($('wqc')) $('wqc').onclick = () => { LS('who_q', ''); render(); };
+    document.querySelectorAll('.pick').forEach((b) => (b.onclick = () => { LS('who_q', b.dataset.q); render(); }));
     if (key === 'custom') {
       const upd = () => { SHIFTS.custom.from = $('cf').value || '00:00'; SHIFTS.custom.to = $('ct').value || '23:59'; LS('dash_cf', SHIFTS.custom.from); LS('dash_ct', SHIFTS.custom.to); render(); };
       $('cf').onchange = upd; $('ct').onchange = upd;

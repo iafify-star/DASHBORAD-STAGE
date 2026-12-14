@@ -9,6 +9,7 @@
  *   Dispatch_Pallets  كل بالتة في Pending Dispatch بالفرع والكمية (بتتكتب من جديد كل مرة)
  *   Sort_Open      الجوبات اللي لسه In Progress وقت آخر تحديث (علشان الموقع يحسب بقالها قد إيه مفتوحة)
  *   Roster         الحضور النهارده (ID، الاسم، التيم، الشيفت، P/NS/V...) — من غير الرقم القومي
+ *   Pallet_Releases مين عمل Release لكل بالتة في Pending Dispatch (آخر يومين)
  *   QC_Totes       كل توت اتعملها QC بالأسامي والكمية والـ Missing/Excess/Damaged (هيستوري بالتاريخ)
  *
  * الموقع بيقرا التابات دي مباشرة من الشيت.
@@ -88,6 +89,16 @@ function doPost(e) {
       const rows = d.roster.rows.map((r) => [d.roster.date || '', d.roster.at || now].concat(r.slice(0, 7)).map((x) => String(x == null ? '' : x)));
       sh.getRange(1, 1, 1, H.length).setValues([H]);
       sh.getRange(2, 1, rows.length, H.length).setNumberFormat('@').setValues(rows);
+    }
+
+    // ---------- Pallet_Releases (مين قفل/عمل Release لكل بالتة — آخر يومين) ----------
+    if (d.releases && d.releases.rows) {
+      const H = ['Pallet ID', 'Login', 'Name', 'Staff ID', 'Released At', 'DS Code', 'Branch', 'Qty', 'Totes'];
+      const sh = ss.getSheetByName('Pallet_Releases') || ss.insertSheet('Pallet_Releases');
+      sh.clearContents();
+      sh.getRange(1, 1, 1, H.length).setValues([H]);
+      const rows = d.releases.rows.map((r) => r.slice(0, 9).map((x) => String(x == null ? '' : x)));
+      if (rows.length) sh.getRange(2, 1, rows.length, H.length).setNumberFormat('@').setValues(rows);
     }
 
     // ---------- QC_Totes (history: يمسح أيام التاريخ اللي اتبعت ويكتبه من جديد) ----------

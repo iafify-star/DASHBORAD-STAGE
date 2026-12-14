@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      3.8
+// @version      3.9
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js
@@ -803,6 +803,28 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     }
     return Object.values(by);
   }
+  /* مين قفل (Release) كل بالتة: بنسأل Minutes عن كل بالتة جديدة مرة واحدة ونحفظها (يومين) */
+  async function enrichReleases(pallets) {
+    const W = (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window);
+    const cache = GM_getValue('palletRel', {});
+    const pad = (n) => String(n).padStart(2, '0');
+    const local = (iso) => { const d = new Date(/Z|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z'); return isNaN(d) ? '' : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+    const todo = pallets.filter((p) => !cache[p[0]]);
+    let i = 0;
+    for (const p of todo) {
+      i++; status(`🔄 مين قفل البالتات: ${i} من ${todo.length}`);
+      try {
+        const r = await W.fetch('/_svc/mx-instant-api-cwm/web-tool/pallet-details-view', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ palletCode: p[0], numberOfRows: 1, offset: 0 }) });
+        if (!r.ok) continue;
+        const j = await r.json();
+        cache[p[0]] = [(j.released_by || '').split('@')[0], local(j.released_at || ''), j.destination_darkstore || p[1], +j.total_qty || p[3], +j.tote_count || p[4]];
+      } catch (e) { console.warn(p[0], e); }
+      await sleep(120);
+    }
+    const cut = Date.now() - 2 * 86400000; // نشيل اللي أقدم من يومين
+    for (const [k, v] of Object.entries(cache)) { const t = Date.parse((v[1] || '').replace(' ', 'T')); if (t && t < cut) delete cache[k]; }
+    GM_setValue('palletRel', cache);
+  }
   const qcUrl = (d) => `${BASE}/outbound/qc?from=${d}&to=${d}&wh=CAIID02%2CCAIID01`;
   function parseQcCsv(text) {
     const rows = parseCsv(text.replace(/^\ufeff+/, '').trim());
@@ -858,6 +880,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
           const t = (document.querySelector('main') || document.body).innerText.replace(/\n+/g, ' ');
           const ready = t.match(/Ready to Dispatch Qty\s+([\d,]+)\s+(\d+)\s*DS/);
           GM_setValue('lastDispatch', { at: new Date().toLocaleString('en-GB'), pallets, readyQty: ready ? ready[1] : '', readyDs: ready ? ready[2] : '' });
+          try { await enrichReleases(pallets); } catch (e) { console.warn('releases', e); }
         } catch (e) { console.error(e); status('⚠ الديسباتش ما اتقراش: ' + e.message); }
         GM_setValue('job', { ...job, step: 'qc' });
         location.href = qcUrl(job.date);
@@ -909,7 +932,9 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const qc = GM_getValue('lastQc', null);
     if (qc) Object.assign(summary, { qcAt: qc.at, qcDate: qc.date, qcSystematicQty: qc.sys || '', qcCompletePct: qc.pct || '' });
     const qcOut = qc ? { at: qc.at, date: qc.date, rows: qc.rows.map(([login, qty, at, stt, mis, exc, dmg, job, tote]) => { const n = nameFor(login); return [login, n.name, n.id, qty, at, stt, mis, exc, dmg, !!EXTRA_NAMES[login.slice(0, 8).toUpperCase()], job, tote]; }) } : null;
-    return { sort, sortOpen, stage: st, stageTotes, summary, dispatch: dp, qc: qcOut, roster: GM_getValue('lastRoster', null) };
+    const rel = GM_getValue('palletRel', {});
+    const releases = { at: dp ? dp.at : '', rows: Object.entries(rel).map(([pal, [login, at, ds, qty, totes]]) => { const n = nameFor(login || ''); return [pal, login, n.name, n.id, at, ds, DS_NAMES[ds] || '', qty, totes]; }) };
+    return { sort, sortOpen, stage: st, stageTotes, summary, dispatch: dp, qc: qcOut, roster: GM_getValue('lastRoster', null), releases };
   }
   /* ===================== الحضور (مين حاضر النهارده) — من شيت Attendance – CAIID01 Warehouse ===================== */
   function gvizRaw(sheet, tab, range, tq) {
