@@ -667,7 +667,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
   function whoTab(ctx) {
     const R = DATA.roster || [];
     if (!R.length) return '<div class="card"><div class="empty">No attendance yet — press "🔄 Refresh all" in Minutes (script v3.8+) so it reads the attendance sheet.</div></div>';
-    const wt = LS('who_team') || '__stage', ws = LS('who_shift') || 'Night';
+    const wt = 'Stage', ws = 'Night'; // ثابت: سب تيم Stage — شيفت Night بس
     const subs = [...new Set(R.map((r) => r.sub).filter(Boolean))].sort(), shifts = [...new Set(R.map((r) => r.shift).filter(Boolean))].sort();
     const inTeam = (r) => wt === '__all' || (wt === '__stage' ? /stage/i.test(r.sub) : r.sub === wt);
     const list = R.filter((r) => inTeam(r) && (ws === '__all' || r.shift === ws) && !/inactive/i.test(r.active));
@@ -696,13 +696,13 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     const pres = rows.filter((r) => r.present || r.cls === 'ok' || r.cls === 'idle').sort((x, y) => x.rank - y.rank || x.name.localeCompare(y.name));
     const abs = rows.filter((r) => !pres.includes(r)).sort((x, y) => (x.today || 'ZZ').localeCompare(y.today || 'ZZ') || x.name.localeCompare(y.name));
     const inList = new Set(list.map((r) => key8(r.id)));
-    const others = Object.entries(act).filter(([k, a]) => !inList.has(k) && a.Staging && (wt === '__stage')).map(([k, a]) => { const r = R.find((x) => key8(x.id) === k); return { k, name: r ? r.name : (nameFor(k.toLowerCase()).name), team: r ? `${r.sub || r.team} · ${r.shift}` : 'not in attendance sheet', n: a.Staging.n, last: a.Staging.last }; }).sort((x, y) => y.n - x.n);
+    const others = Object.entries(act).filter(([k, a]) => !inList.has(k) && a.Staging).map(([k, a]) => { const r = R.find((x) => key8(x.id) === k); return { k, name: r ? r.name : (nameFor(k.toLowerCase()).name), team: r ? `${r.sub || r.team} · ${r.shift}` : 'not in attendance sheet', n: a.Staging.n, last: a.Staging.last }; }).sort((x, y) => y.n - x.n);
     const cnt = (c) => pres.filter((r) => r.cls === c).length;
     const badge = { ok: '🟢 Working', idle: '🟡 Idle', none: '🔴 No activity', abs: '⚪' };
     const att = (r) => r.today ? `${esc(r.today)} · ${esc(PRESENT[r.today] || ABSENT[r.today] || r.today)}` : 'Not marked';
     const sel = (id, v, opts) => `<select id="${id}">${opts.map(([k, l]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
-    return `<div class="card" style="margin-bottom:16px"><h2>👥 Who is working where <span>attendance ${esc(R[0].date || '')} (read ${esc(R[0].readAt || '')}) · activity ${esc(ctx.label)} · as of ${esc(DATA.updatedAt || '')}</span></h2>
-      <div class="whof">Team ${sel('wt', wt, [['__stage', 'Stage + Stage POC'], ['__all', 'All teams'], ...subs.map((x) => [x, x])])} Shift ${sel('wsh', ws, [['__all', 'All shifts'], ...shifts.map((x) => [x, x])])}</div>
+    return `<div class="card" style="margin-bottom:16px"><h2>👥 Stage · Night — who is working where <span>attendance ${esc(R[0].date || '')} (read ${esc(R[0].readAt || '')}) · activity ${esc(ctx.label)} · as of ${esc(DATA.updatedAt || '')}</span></h2>
+      <div class="whof">Sub-Team: Stage · Shift: Night</div>
       <div class="whok"><b>${pres.length}</b> present · <b class="g1">${cnt('ok')}</b> working · <b class="g2">${cnt('idle')}</b> idle (no scan for 30+ min) · <b class="g3">${cnt('none')}</b> no activity · <b>${abs.length}</b> not present</div>
       <table><tr><th>Name</th><th>Planned</th><th>Attendance</th><th>Status</th><th>Working now / last seen</th><th>Done this period</th></tr>
       ${pres.map((r) => `<tr class="w-${r.cls}"><td><b>${esc(r.name)}</b><div class="id">${esc(r.id)}</div></td><td>${esc(r.sub || r.team)}<div class="id">${esc(r.shift)}</div></td><td>${att(r)}</td><td><b>${badge[r.cls]}</b></td><td>${esc(r.where)}</td><td>${esc(r.done) || '—'}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Nobody present in this list</td></tr>'}
