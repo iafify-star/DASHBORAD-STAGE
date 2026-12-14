@@ -8,6 +8,7 @@
  *   Staging_Totes  كل توت في الاستيدج وقت آخر Export بالأسامي (بتتكتب من جديد كل مرة)
  *   Dispatch_Pallets  كل بالتة في Pending Dispatch بالفرع والكمية (بتتكتب من جديد كل مرة)
  *   Sort_Open      الجوبات اللي لسه In Progress وقت آخر تحديث (علشان الموقع يحسب بقالها قد إيه مفتوحة)
+ *   Roster         الحضور النهارده (ID، الاسم، التيم، الشيفت، P/NS/V...) — من غير الرقم القومي
  *   QC_Totes       كل توت اتعملها QC بالأسامي والكمية والـ Missing/Excess/Damaged (هيستوري بالتاريخ)
  *
  * الموقع بيقرا التابات دي مباشرة من الشيت.
@@ -77,6 +78,16 @@ function doPost(e) {
       if (rows.length) {
         sh.getRange(2, 1, rows.length, rows[0].length).setNumberFormat('@').setValues(rows.map((r) => r.map(String)));
       }
+    }
+
+    // ---------- Roster (الحضور النهارده من شيت Attendance – CAIID01 Warehouse — بيتكتب من جديد كل مرة) ----------
+    if (d.roster && d.roster.rows && d.roster.rows.length) {
+      const H = ['Date', 'Read At', 'Employee ID', 'Name', 'Team', 'Sub-Team', 'Shift', 'Status', 'Today'];
+      const sh = ss.getSheetByName('Roster') || ss.insertSheet('Roster');
+      sh.clearContents();
+      const rows = d.roster.rows.map((r) => [d.roster.date || '', d.roster.at || now].concat(r.slice(0, 7)).map((x) => String(x == null ? '' : x)));
+      sh.getRange(1, 1, 1, H.length).setValues([H]);
+      sh.getRange(2, 1, rows.length, H.length).setNumberFormat('@').setValues(rows);
     }
 
     // ---------- QC_Totes (history: يمسح أيام التاريخ اللي اتبعت ويكتبه من جديد) ----------

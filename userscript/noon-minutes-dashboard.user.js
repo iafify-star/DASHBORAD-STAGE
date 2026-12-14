@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      3.7
+// @version      3.8
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js
@@ -909,9 +909,35 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const qc = GM_getValue('lastQc', null);
     if (qc) Object.assign(summary, { qcAt: qc.at, qcDate: qc.date, qcSystematicQty: qc.sys || '', qcCompletePct: qc.pct || '' });
     const qcOut = qc ? { at: qc.at, date: qc.date, rows: qc.rows.map(([login, qty, at, stt, mis, exc, dmg, job, tote]) => { const n = nameFor(login); return [login, n.name, n.id, qty, at, stt, mis, exc, dmg, !!EXTRA_NAMES[login.slice(0, 8).toUpperCase()], job, tote]; }) } : null;
-    return { sort, sortOpen, stage: st, stageTotes, summary, dispatch: dp, qc: qcOut };
+    return { sort, sortOpen, stage: st, stageTotes, summary, dispatch: dp, qc: qcOut, roster: GM_getValue('lastRoster', null) };
   }
-  function pushData() {
+  /* ===================== الحضور (مين حاضر النهارده) — من شيت Attendance – CAIID01 Warehouse ===================== */
+  function gvizRaw(sheet, tab, range, tq) {
+    const url = `https://docs.google.com/spreadsheets/d/${sheet}/gviz/tq?tqx=out:csv&headers=0&sheet=${encodeURIComponent(tab)}&range=${range}` + (tq ? `&tq=${encodeURIComponent(tq)}` : '');
+    return new Promise((res) => GM_xmlhttpRequest({ method: 'GET', url, timeout: 25000,
+      onload: (r) => res(r.status === 200 && !/<html/i.test(r.responseText.slice(0, 200)) ? r.responseText : ''), onerror: () => res(''), ontimeout: () => res('') }));
+  }
+  const colLetter = (i) => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  async function fetchRoster() {
+    if (!SHEET2_ID || SHEET2_ID.startsWith('__')) return null;
+    const now = new Date(); if (now.getHours() < 1) now.setDate(now.getDate() - 1); // بعد 12 بالليل لسه وردية امبارح
+    const tag = `${now.getDate()} ${now.toLocaleString('en-US', { month: 'short' })}`; // "14 Dec"
+    const head = parseCsv(await gvizRaw(SHEET2_ID, 'Daily Attendance', 'A4:EZ4'))[0] || [];
+    const di = head.findIndex((h) => new RegExp('\\b' + tag + '\\b').test(h || ''));
+    if (di < 0) { console.warn('roster: مش لاقي عمود', tag); return null; }
+    // من غير الرقم القومي: ID، الاسم، التيم، السب تيم، الشيفت، الحالة، وحضور النهارده
+    const csv = await gvizRaw(SHEET2_ID, 'Daily Attendance', 'A6:EZ2000', `select D, E, H, M, N, O, ${colLetter(di)}`);
+    const rows = parseCsv(csv).filter((r) => /^[A-Za-z]{3}\d{5}/.test((r[0] || '').trim()));
+    if (!rows.length) return null;
+    const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    return { date: iso, at: new Date().toLocaleString('en-GB'), rows: rows.map((r) => r.slice(0, 7).map((x) => (x || '').trim())) };
+  }
+
+  async function pushData() {
+    try { const ro = await fetchRoster(); if (ro) GM_setValue('lastRoster', ro); } catch (e) { console.warn('roster', e); }
+    return pushDataNow();
+  }
+  function pushDataNow() {
     const url = GM_getValue('syncUrl', ''), key = GM_getValue('syncKey', '');
     if (!url) { status('الموقع مش متربط — دوس "⚙️ ربط الموقع"'); return Promise.resolve(false); }
     status('☁️ برفع الأرقام للموقع...');
