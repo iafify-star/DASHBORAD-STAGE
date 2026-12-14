@@ -17,6 +17,8 @@
  */
 
 // بيمسح صفوف التاريخ ده ويكتب الجديدة — كله في كتابة واحدة (أسرع بكتير من مسح صف صف)
+const CODE_VERSION = '4.0'; // رقم نسخة الكود — بيظهر لما تفتح لينك الـ Web app
+
 function replaceDay(sh, date, rows) {
   const last = sh.getLastRow(), ncol = Math.max(sh.getLastColumn(), rows[0].length);
   const old = last > 1 ? sh.getRange(2, 1, last - 1, ncol).getDisplayValues().filter((r) => r[0] !== date) : [];
@@ -143,14 +145,14 @@ function doPost(e) {
     sh.getRange(2, 1, Math.max(sh.getLastRow(), 2), 2).clearContent();
     sh.getRange(2, 1, sum.length, 2).setNumberFormat('@').setValues(sum);
 
-    return out_({ ok: true, updatedAt: now });
+    return out_({ ok: true, updatedAt: now, v: CODE_VERSION });
   } finally {
     lock.releaseLock();
   }
 }
 
 function doGet() {
-  return out_({ ok: true, msg: 'CAIID01 dashboard writer is running' });
+  return out_({ ok: true, msg: 'CAIID01 dashboard writer is running', v: CODE_VERSION });
 }
 
 function out_(obj) {
