@@ -10,6 +10,7 @@
  *   Sort_Open      الجوبات اللي لسه In Progress وقت آخر تحديث (علشان الموقع يحسب بقالها قد إيه مفتوحة)
  *   Roster         الحضور النهارده (ID، الاسم، التيم، الشيفت، P/NS/V...) — من غير الرقم القومي
  *   Pallet_Releases مين عمل Release لكل بالتة في Pending Dispatch (آخر يومين)
+ *   Picking_Jobs   كل جوبات البيكينج باليوزر والكمية ووقت الفتح والقفل (هيستوري بالتاريخ)
  *   QC_Totes       كل توت اتعملها QC بالأسامي والكمية والـ Missing/Excess/Damaged (هيستوري بالتاريخ)
  *
  * الموقع بيقرا التابات دي مباشرة من الشيت.
@@ -101,6 +102,16 @@ function doPost(e) {
       sh.getRange(1, 1, 1, H.length).setValues([H]);
       const rows = d.releases.rows.map((r) => r.slice(0, 9).map((x) => String(x == null ? '' : x)));
       if (rows.length) sh.getRange(2, 1, rows.length, H.length).setNumberFormat('@').setValues(rows);
+    }
+
+    // ---------- Picking_Jobs (هيستوري بالتاريخ) ----------
+    if (d.pick && d.pick.rows && d.pick.rows.length) {
+      const H = ['Date', 'Read At', 'Picking Job', 'Login', 'Name', 'Staff ID', 'Type', 'Zone', 'Status', 'Qty', 'Created At', 'Closed At'];
+      const sh = ss.getSheetByName('Picking_Jobs') || ss.insertSheet('Picking_Jobs');
+      if (sh.getLastRow() < 1) sh.getRange(1, 1, 1, H.length).setValues([H]);
+      const date = d.pick.date || '', at = d.pick.at || now;
+      // r = [job, login, name, pid, type, zone, status, qty, createdAt, closedAt]
+      replaceDay(sh, date, d.pick.rows.map((r) => [date, at].concat(r.slice(0, 10))));
     }
 
     // ---------- QC_Totes (history: يمسح أيام التاريخ اللي اتبعت ويكتبه من جديد) ----------

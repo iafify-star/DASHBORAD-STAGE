@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      3.9
+// @version      4.0
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js
@@ -825,6 +825,19 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     for (const [k, v] of Object.entries(cache)) { const t = Date.parse((v[1] || '').replace(' ', 'T')); if (t && t < cut) delete cache[k]; }
     GM_setValue('palletRel', cache);
   }
+  /* البيكينج: كل جوبات اليوم من نفس الـ API اللي صفحة Picking Jobs View بتستخدمه (طلب واحد) */
+  async function fetchPicking(date) {
+    const W = (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window);
+    const r = await W.fetch('/_svc/mx-instant-api-cwm/web-tool/picking-jobs-view', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dataDateFrom: date, dataDateTo: date, warehouses: ['CAIID02', 'CAIID01'], numberOfRows: 5000, offset: 0 }) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    const pad = (n) => String(n).padStart(2, '0');
+    const loc = (iso) => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+    const rows = (j.data || []).filter((x) => x.picker).map((x) => [x.picking_job_nr, (x.picker || '').split('@')[0], x.picking_type || '', x.zone || '', x.status || '', +x.picked_items_qty || 0, loc(x.created_at), loc(x.job_close_time)]);
+    GM_setValue('lastPick', { at: new Date().toLocaleString('en-GB'), date, rows });
+    return rows.length;
+  }
   const qcUrl = (d) => `${BASE}/outbound/qc?from=${d}&to=${d}&wh=CAIID02%2CCAIID01`;
   function parseQcCsv(text) {
     const rows = parseCsv(text.replace(/^\ufeff+/, '').trim());
@@ -892,6 +905,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
           const csv = await captureExport();
           GM_setValue('lastQc', { at: new Date().toLocaleString('en-GB'), date: job.date, rows: parseQcCsv(csv), ...qcNumbers() });
         } catch (e) { console.error(e); status('⚠ الـ QC ما اتقراش: ' + e.message); }
+        try { status('🔄 البيكينج...'); await fetchPicking(job.date); } catch (e) { console.error(e); status('⚠ البيكينج ما اتقراش: ' + e.message); }
         GM_setValue('job', null);
         GM_setValue('lastRefresh', new Date().toLocaleString('en-GB'));
         status('✔ اتحدّث كله' + (job.auto ? ' (تلقائي)' : ''));
@@ -934,7 +948,9 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const qcOut = qc ? { at: qc.at, date: qc.date, rows: qc.rows.map(([login, qty, at, stt, mis, exc, dmg, job, tote]) => { const n = nameFor(login); return [login, n.name, n.id, qty, at, stt, mis, exc, dmg, !!EXTRA_NAMES[login.slice(0, 8).toUpperCase()], job, tote]; }) } : null;
     const rel = GM_getValue('palletRel', {});
     const releases = { at: dp ? dp.at : '', rows: Object.entries(rel).map(([pal, [login, at, ds, qty, totes]]) => { const n = nameFor(login || ''); return [pal, login, n.name, n.id, at, ds, DS_NAMES[ds] || '', qty, totes]; }) };
-    return { sort, sortOpen, stage: st, stageTotes, summary, dispatch: dp, qc: qcOut, roster: GM_getValue('lastRoster', null), releases };
+    const pk = GM_getValue('lastPick', null);
+    const pick = pk ? { at: pk.at, date: pk.date, rows: pk.rows.map(([job, login, type, zone, stt, qty, cr, cl]) => { const n = nameFor(login); return [job, login, n.name, n.id, type, zone, stt, qty, cr, cl]; }) } : null;
+    return { sort, sortOpen, stage: st, stageTotes, summary, dispatch: dp, qc: qcOut, roster: GM_getValue('lastRoster', null), releases, pick };
   }
   /* ===================== الحضور (مين حاضر النهارده) — من شيت Attendance – CAIID01 Warehouse ===================== */
   function gvizRaw(sheet, tab, range, tq) {
