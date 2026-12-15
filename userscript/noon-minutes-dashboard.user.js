@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      4.1
+// @version      4.2
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js
@@ -173,6 +173,7 @@
     if (ok) {
       GM_setValue('names', map);
       GM_setValue('namesAt', new Date().toLocaleString('en-GB'));
+      GM_setValue('namesAtMs', Date.now());
       status(`اتحمّل ${Object.keys(map).length} اسم ✔`);
     } else {
       status('مقدرتش أوصل للشيت — هستخدم آخر نسخة محفوظة');
@@ -186,11 +187,14 @@
     const map = {};
     for (const [k, v] of Object.entries(FALLBACK_NAMES)) map[k] = { id: k, name: v };
     Object.assign(map, saved);
+    // كمان أسامي شيت الحضور اللي بتتقري في كل "حدّث كله" (فيها الناس الجديدة)
+    const ro = GM_getValue('lastRoster', null);
+    if (ro && ro.rows) for (const r of ro.rows) if (r[0] && r[1]) map[r[0].toUpperCase()] = { id: r[0].toUpperCase(), name: r[1] };
     // نفضّل نفس الحروف الأولى من الاسم لو فيه أكتر من ID بنفس الرقم
-    const cands = Object.keys(map).filter((k) => k.startsWith(key));
+    const cands = Object.keys(map).filter((k) => k.toUpperCase().startsWith(key)); // من غير ما يفرق capital/small (فيه IDs مكتوبة mak03684maz)
     if (cands.length) {
       const ini = login.slice(8, 9).toUpperCase();
-      const best = cands.find((k) => k.slice(8, 9) === ini) || cands[0];
+      const best = cands.find((k) => k.slice(8, 9).toUpperCase() === ini) || cands[0];
       return { id: map[best].id, name: titleCase(map[best].name), found: true };
     }
     return { id: login, name: login + ' (مش في الشيت)', found: false };
@@ -979,6 +983,8 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
 
   async function pushData() {
     try { const ro = await fetchRoster(); if (ro) GM_setValue('lastRoster', ro); } catch (e) { console.warn('roster', e); }
+    // الأسامي بتتحدّث لوحدها مرة كل 6 ساعات
+    if (Date.now() - GM_getValue('namesAtMs', 0) > 6 * 3600000) { try { await refreshNames(); } catch (e) { console.warn('names', e); } }
     return pushDataNow();
   }
   function pushDataNow() {
