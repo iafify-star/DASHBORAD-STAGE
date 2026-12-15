@@ -615,7 +615,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
         if (!r['Sorting ID']) continue;
         (byDate[r.Date] ||= []).push({
           id: r['Sorting ID'], login: r['Sorter Login'], pid: r['Sorter ID'], name: r['Sorter Name'], lead: r.Lead === 'Y',
-          created: r.Created, done: r.Completed, units: num(r.Units), shown: num(r['Shown Total Qty']), missing: num(r.Missing),
+          created: r.Created, started: r.Started || '', done: r.Completed, units: num(r.Units), shown: num(r['Shown Total Qty']), missing: num(r.Missing),
           totes: num(r['Dest Totes']), pallets: num(r['Dest Pallets']), cont: r['Picking Container'], unverified: false,
         });
       }
@@ -650,7 +650,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
   }
 
   const toMin = (hm) => { const m = String(hm || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
-  const durOf = (j) => { const s = toMin(j.created), e = toMin(j.done); if (s === null || e === null) return null; return e >= s ? e - s : e + 1440 - s; };
+  const durOf = (j) => { const s = toMin(j.started || j.created), e = toMin(j.done); /* من Job Started (لو مش موجود: Created) */ if (s === null || e === null) return null; return e >= s ? e - s : e + 1440 - s; };
   const hmStr = (m) => m === null || m === undefined ? '—' : (m >= 60 ? `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, '0')}m` : `${Math.round(m)}m`);
   // الوقت من أول ما الجوبة اتفتحت لحد دلوقتي (بيتحدّث لوحده كل 30 ثانية)
   const tsMs = (s) => { const m = (s || '').match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/); return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)).getTime() : null; };
@@ -678,7 +678,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     const GAP = 15 * 60000;
     const ev = []; // [start, end, kind]
     for (const j of pk) { const a = tsMs(j.cr); if (!a) continue; const b = j.cl ? tsMs(j.cl) : (/progress/i.test(j.status) ? Math.min(ref, a + 60 * 60000) : a); /* جوبة مفتوحة: لحد دلوقتي (أقصى ساعة) */ ev.push([a, Math.max(a, b), 'Picking']); }
-    for (const j of so) { const a = tsMs(`${day} ${j.created}`), b = tsMs(`${day} ${j.done}`); if (a && b) ev.push([a, b >= a ? b : a, 'Sortation']); }
+    for (const j of so) { const a = tsMs(`${day} ${j.started || j.created}`), b = tsMs(`${day} ${j.done}`); if (a && b) ev.push([a, b >= a ? b : a, 'Sortation']); }
     for (const j of op) { const a = tsMs(jobStart(j)); if (a) ev.push([a, Math.max(a, ref), 'Sortation']); }
     for (const t of st) { const a = tsMs(t.at); if (a) ev.push([a, a, 'Staging']); }
     for (const t of qc) { const a = tsMs(t.at); if (a) ev.push([a, a, 'QC']); }
@@ -752,7 +752,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       ${box('Pallets released', fmt(pl.length), `pallets · ${fmt(pQ)} units · ${span(pl.map((p) => p.at))}`)}</div>
       ${dayTimeline({ pk, so, op, st, qc, pl, day, ref: tsMs(DATA.updatedAt) || Date.now() })}
       ${pk.length ? `<h4>Picking jobs</h4><table><tr><th>Picking job</th><th>Zone</th><th class="n">Opened</th><th class="n">Closed</th><th class="n">Took</th><th class="n">Units</th></tr>${pk.map((j) => { const d = j.cl ? (tsMs(j.cl) - tsMs(j.cr)) / 60000 : null; return `<tr class="${/progress/i.test(j.status) ? 'w-idle' : ''}"><td class="id">${esc(j.job)}</td><td>${esc(j.zone)}</td><td class="n">${esc(j.cr.slice(11, 16))}</td><td class="n">${j.cl ? esc(j.cl.slice(11, 16)) : 'open'}</td><td class="n">${d === null ? '—' : hmStr(d)}</td><td class="n">${fmt(j.qty)}</td></tr>`; }).join('')}</table>` : ''}
-      ${so.length || op.length ? `<h4>Sort jobs</h4><table><tr><th>Sorting ID</th><th class="n">Created</th><th class="n">Completed</th><th class="n">Units</th></tr>${op.map((j) => `<tr class="w-idle"><td class="id">${esc(j.id)}</td><td class="n">${esc(j.createdAt.slice(11, 16))}</td><td class="n">open · started ${esc((j.startedAt || '').slice(11, 16))} · ${elapsedStr(Date.now() - tsMs(jobStart(j)))}</td><td class="n">${fmt(j.sorted)} / ${fmt(j.total)}</td></tr>`).join('')}${so.map((j) => `<tr><td class="id">${esc(j.id)}</td><td class="n">${esc(j.created)}</td><td class="n">${esc(j.done)}</td><td class="n">${fmt(j.units)}</td></tr>`).join('')}</table>` : ''}
+      ${so.length || op.length ? `<h4>Sort jobs</h4><table><tr><th>Sorting ID</th><th class="n">Created</th><th class="n">Started</th><th class="n">Completed</th><th class="n">Took</th><th class="n">Units</th></tr>${op.map((j) => `<tr class="w-idle"><td class="id">${esc(j.id)}</td><td class="n">${esc(j.createdAt.slice(11, 16))}</td><td class="n">${esc((j.startedAt || '').slice(11, 16) || '—')}</td><td class="n">open</td><td class="n">${elapsedStr(Date.now() - tsMs(jobStart(j)))}</td><td class="n">${fmt(j.sorted)} / ${fmt(j.total)}</td></tr>`).join('')}${so.map((j) => `<tr><td class="id">${esc(j.id)}</td><td class="n">${esc(j.created)}</td><td class="n">${esc(j.started || '—')}</td><td class="n">${esc(j.done)}</td><td class="n">${hmStr(durOf(j))}</td><td class="n">${fmt(j.units)}</td></tr>`).join('')}</table>` : ''}
       ${pl.length ? `<h4>Pallets released</h4><table><tr><th>Pallet</th><th>Branch</th><th class="n">Released</th><th class="n">Totes</th><th class="n">Qty</th></tr>${pl.sort((a, b) => a.at.localeCompare(b.at)).map((p) => `<tr><td class="id">${esc(p.pallet)}</td><td>${esc(p.branch || p.ds)} <span class="id">${esc(p.ds)}</span></td><td class="n">${esc(p.at.slice(11, 16))}</td><td class="n">${fmt(p.totes)}</td><td class="n">${fmt(p.qty)}</td></tr>`).join('')}</table>` : ''}
       <p class="note">Picking job time = job opened → closed. Sort jobs count from created to completed. Staging, QC and pallets are single scans. Any 15+ minute stretch with none of these is counted as not working (breaks included). Pallets released are only the ones seen in Pending Dispatch during a refresh — a pallet dispatched before the next refresh may be missed.</p></div>`;
   }
@@ -856,7 +856,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       jobs = jobs.slice().sort((x, y) => (x.created || '').localeCompare(y.created || ''));
       const durs = jobs.map(durOf).filter((d) => d !== null);
       // الوقت الفعلي = مجموع الفترات من غير تكرار (لو جوبتين متداخلين بيتحسبوا مرة واحدة)
-      const iv = jobs.map((j) => { const s = toMin(j.created), d = durOf(j); return s === null || d === null ? null : [s, s + d]; }).filter(Boolean).sort((x, y) => x[0] - y[0]);
+      const iv = jobs.map((j) => { const s = toMin(j.started || j.created), d = durOf(j); return s === null || d === null ? null : [s, s + d]; }).filter(Boolean).sort((x, y) => x[0] - y[0]);
       let active = 0, cur = null;
       for (const [s, e] of iv) { if (!cur || s > cur[1]) { if (cur) active += cur[1] - cur[0]; cur = [s, e]; } else cur[1] = Math.max(cur[1], e); }
       if (cur) active += cur[1] - cur[0];
@@ -870,8 +870,8 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       <td class="n">${p.jobs.length}</td><td class="n">${fmt(p.units)}</td><td class="n">${hmStr(p.avg)}</td><td class="n">${hmStr(p.min)}</td><td class="n">${hmStr(p.max)}</td>
       <td class="n">${hmStr(p.active)}</td><td class="n big">${fmt(p.uph)}</td><td><div class="bar"><i style="width:${(p.uph / mx * 100).toFixed(1)}%"></i></div></td></tr>`).join('');
     const det = people.map((p) => `<div class="card jt"><h2>${esc(p.name)} <span>${p.jobs.length} jobs · avg ${hmStr(p.avg)} · ${fmt(p.uph)} units/hour</span></h2>
-      <table><tr><th>Sorting ID</th><th class="n">Created</th><th class="n">Completed</th><th class="n">Duration</th><th class="n">Units</th><th class="n">Totes</th><th class="n">Units/min</th></tr>
-      ${p.jobs.map((j) => { const d = durOf(j); return `<tr><td class="id">${esc(j.id)}</td><td class="n">${esc(j.created)}</td><td class="n">${esc(j.done)}</td><td class="n big">${hmStr(d)}</td><td class="n">${fmt(j.units)}</td><td class="n">${j.totes}</td><td class="n">${d ? (j.units / d).toFixed(1) : '—'}</td></tr>`; }).join('')}
+      <table><tr><th>Sorting ID</th><th class="n">Created</th><th class="n">Started</th><th class="n">Completed</th><th class="n">Duration</th><th class="n">Units</th><th class="n">Totes</th><th class="n">Units/min</th></tr>
+      ${p.jobs.map((j) => { const d = durOf(j); return `<tr><td class="id">${esc(j.id)}</td><td class="n">${esc(j.created)}</td><td class="n">${esc(j.started || '—')}</td><td class="n">${esc(j.done)}</td><td class="n big">${hmStr(d)}</td><td class="n">${fmt(j.units)}</td><td class="n">${j.totes}</td><td class="n">${d ? (j.units / d).toFixed(1) : '—'}</td></tr>`; }).join('')}
       </table></div>`).join('');
     return `<div class="card"><h2>⏱️ Sort job times per sorter <span>ranked by units per hour</span></h2>
       <table><tr><th class="n">#</th><th>Sorter</th><th class="n">Jobs</th><th class="n">Units</th><th class="n">Avg job</th><th class="n">Fastest</th><th class="n">Slowest</th><th class="n">Active time</th><th class="n">Units/hour</th><th></th></tr>${sumRows}</table>

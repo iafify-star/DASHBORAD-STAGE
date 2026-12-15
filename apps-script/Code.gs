@@ -17,7 +17,7 @@
  */
 
 // بيمسح صفوف التاريخ ده ويكتب الجديدة — كله في كتابة واحدة (أسرع بكتير من مسح صف صف)
-const CODE_VERSION = '4.0'; // رقم نسخة الكود — بيظهر لما تفتح لينك الـ Web app
+const CODE_VERSION = '4.3'; // رقم نسخة الكود — بيظهر لما تفتح لينك الـ Web app
 
 function replaceDay(sh, date, rows) {
   const last = sh.getLastRow(), ncol = Math.max(sh.getLastColumn(), rows[0].length);
@@ -45,7 +45,8 @@ function doPost(e) {
       const sh = ss.getSheetByName('Sort_Jobs');
       const date = d.sort.dateIso || d.sort.date || '';
       const rows = d.sort.jobs.map((j) => [date, j.id, j.login, j.pid, j.name, j.lead ? 'Y' : '', j.created, j.done,
-        j.units, j.shown, j.missing, j.totes, j.pallets, j.cont || '']);
+        j.units, j.shown, j.missing, j.totes, j.pallets, j.cont || '', j.started || '']);
+      if (sh.getRange(1, 15).getValue() !== 'Started') sh.getRange(1, 15).setValue('Started'); // عمود جديد: Job Started At
       replaceDay(sh, date, rows);
     }
 
