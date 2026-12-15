@@ -657,15 +657,16 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
   const elapsedStr = (ms) => { if (ms == null || ms < 0) return '—'; const m = Math.floor(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`; };
   function tickOpen() { document.querySelectorAll('[data-open]').forEach((e) => { const t = +e.dataset.open, ms = Date.now() - t; e.textContent = elapsedStr(ms); e.classList.toggle('late', ms > 60 * 60000); }); }
   setInterval(tickOpen, 30000);
+  const jobStart = (j) => j.startedAt || j.createdAt; // الوقت بيتحسب من Job Started At (لو مش موجود: Created)
   function openJobsCard() {
-    const op = (DATA.open || []).filter((j) => !j.lead).map((j) => { const n = nameFor(j.login); return { ...j, jid: j.id, nm: j.name || n.name, sid: j.pid || n.id, t0: tsMs(j.createdAt) }; }).sort((a, b) => (a.t0 || 0) - (b.t0 || 0));
+    const op = (DATA.open || []).filter((j) => !j.lead).map((j) => { const n = nameFor(j.login); return { ...j, jid: j.id, nm: j.name || n.name, sid: j.pid || n.id, t0: tsMs(jobStart(j)) }; }).sort((a, b) => (a.t0 || 0) - (b.t0 || 0));
     const readAt = op.length ? op[0].readAt : '';
     const rows = op.map((j) => { const pct = j.total ? Math.round(j.sorted / j.total * 100) : 0; return `<tr><td class="id">${esc(j.jid)}</td><td><b>${esc(j.nm)}</b><div class="id">${esc(j.sid)}</div></td>
-      <td class="n">${esc(j.createdAt.slice(11, 16))}</td><td class="n big"><span data-open="${j.t0 || ''}" class="${j.t0 && Date.now() - j.t0 > 3600000 ? 'late' : ''}">${elapsedStr(j.t0 ? Date.now() - j.t0 : null)}</span></td>
+      <td class="n">${esc(j.createdAt.slice(11, 16))}</td><td class="n">${esc((j.startedAt || '—').slice(11, 16) || '—')}</td><td class="n big"><span data-open="${j.t0 || ''}" class="${j.t0 && Date.now() - j.t0 > 3600000 ? 'late' : ''}">${elapsedStr(j.t0 ? Date.now() - j.t0 : null)}</span></td>
       <td class="n">${fmt(j.sorted)} / ${fmt(j.total)}</td><td class="n">${fmt(j.pending)}</td><td><div class="bar"><i style="width:${pct}%"></i></div><div class="id">${pct}%</div></td></tr>`; }).join('');
-    return `<div class="card" style="margin-bottom:16px"><h2>🟠 Jobs in progress now <span>${op.length} jobs · open time = from Job Created until now${readAt ? ' · quantities as of ' + esc(readAt) : ''}</span></h2>
-      <table><tr><th>Sorting ID</th><th>Sorter</th><th class="n">Opened</th><th class="n">Open for</th><th class="n">Sorted / Total</th><th class="n">Pending</th><th>Progress</th></tr>
-      ${rows || '<tr><td colspan="7" class="empty">No jobs in progress (as of the last refresh)</td></tr>'}</table>
+    return `<div class="card" style="margin-bottom:16px"><h2>🟠 Jobs in progress now <span>${op.length} jobs · open time = from Job Started until now${readAt ? ' · quantities as of ' + esc(readAt) : ''}</span></h2>
+      <table><tr><th>Sorting ID</th><th>Sorter</th><th class="n">Created</th><th class="n">Started</th><th class="n">Open for</th><th class="n">Sorted / Total</th><th class="n">Pending</th><th>Progress</th></tr>
+      ${rows || '<tr><td colspan="8" class="empty">No jobs in progress (as of the last refresh)</td></tr>'}</table>
       <p class="note">Red = open for more than 1 hour. Press "🔄 Refresh all" in Minutes to update the list.</p></div>`;
   }
   /* ===================== 👥 مين شغال فين ===================== */
@@ -678,7 +679,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     const ev = []; // [start, end, kind]
     for (const j of pk) { const a = tsMs(j.cr); if (!a) continue; const b = j.cl ? tsMs(j.cl) : (/progress/i.test(j.status) ? Math.min(ref, a + 60 * 60000) : a); /* جوبة مفتوحة: لحد دلوقتي (أقصى ساعة) */ ev.push([a, Math.max(a, b), 'Picking']); }
     for (const j of so) { const a = tsMs(`${day} ${j.created}`), b = tsMs(`${day} ${j.done}`); if (a && b) ev.push([a, b >= a ? b : a, 'Sortation']); }
-    for (const j of op) { const a = tsMs(j.createdAt); if (a) ev.push([a, Math.max(a, ref), 'Sortation']); }
+    for (const j of op) { const a = tsMs(jobStart(j)); if (a) ev.push([a, Math.max(a, ref), 'Sortation']); }
     for (const t of st) { const a = tsMs(t.at); if (a) ev.push([a, a, 'Staging']); }
     for (const t of qc) { const a = tsMs(t.at); if (a) ev.push([a, a, 'QC']); }
     for (const p of pl) { const a = tsMs(p.at); if (a) ev.push([a, a, 'Pallets']); }
@@ -751,7 +752,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       ${box('Pallets released', fmt(pl.length), `pallets · ${fmt(pQ)} units · ${span(pl.map((p) => p.at))}`)}</div>
       ${dayTimeline({ pk, so, op, st, qc, pl, day, ref: tsMs(DATA.updatedAt) || Date.now() })}
       ${pk.length ? `<h4>Picking jobs</h4><table><tr><th>Picking job</th><th>Zone</th><th class="n">Opened</th><th class="n">Closed</th><th class="n">Took</th><th class="n">Units</th></tr>${pk.map((j) => { const d = j.cl ? (tsMs(j.cl) - tsMs(j.cr)) / 60000 : null; return `<tr class="${/progress/i.test(j.status) ? 'w-idle' : ''}"><td class="id">${esc(j.job)}</td><td>${esc(j.zone)}</td><td class="n">${esc(j.cr.slice(11, 16))}</td><td class="n">${j.cl ? esc(j.cl.slice(11, 16)) : 'open'}</td><td class="n">${d === null ? '—' : hmStr(d)}</td><td class="n">${fmt(j.qty)}</td></tr>`; }).join('')}</table>` : ''}
-      ${so.length || op.length ? `<h4>Sort jobs</h4><table><tr><th>Sorting ID</th><th class="n">Created</th><th class="n">Completed</th><th class="n">Units</th></tr>${op.map((j) => `<tr class="w-idle"><td class="id">${esc(j.id)}</td><td class="n">${esc(j.createdAt.slice(11, 16))}</td><td class="n">open · ${elapsedStr(Date.now() - tsMs(j.createdAt))}</td><td class="n">${fmt(j.sorted)} / ${fmt(j.total)}</td></tr>`).join('')}${so.map((j) => `<tr><td class="id">${esc(j.id)}</td><td class="n">${esc(j.created)}</td><td class="n">${esc(j.done)}</td><td class="n">${fmt(j.units)}</td></tr>`).join('')}</table>` : ''}
+      ${so.length || op.length ? `<h4>Sort jobs</h4><table><tr><th>Sorting ID</th><th class="n">Created</th><th class="n">Completed</th><th class="n">Units</th></tr>${op.map((j) => `<tr class="w-idle"><td class="id">${esc(j.id)}</td><td class="n">${esc(j.createdAt.slice(11, 16))}</td><td class="n">open · started ${esc((j.startedAt || '').slice(11, 16))} · ${elapsedStr(Date.now() - tsMs(jobStart(j)))}</td><td class="n">${fmt(j.sorted)} / ${fmt(j.total)}</td></tr>`).join('')}${so.map((j) => `<tr><td class="id">${esc(j.id)}</td><td class="n">${esc(j.created)}</td><td class="n">${esc(j.done)}</td><td class="n">${fmt(j.units)}</td></tr>`).join('')}</table>` : ''}
       ${pl.length ? `<h4>Pallets released</h4><table><tr><th>Pallet</th><th>Branch</th><th class="n">Released</th><th class="n">Totes</th><th class="n">Qty</th></tr>${pl.sort((a, b) => a.at.localeCompare(b.at)).map((p) => `<tr><td class="id">${esc(p.pallet)}</td><td>${esc(p.branch || p.ds)} <span class="id">${esc(p.ds)}</span></td><td class="n">${esc(p.at.slice(11, 16))}</td><td class="n">${fmt(p.totes)}</td><td class="n">${fmt(p.qty)}</td></tr>`).join('')}</table>` : ''}
       <p class="note">Picking job time = job opened → closed. Sort jobs count from created to completed. Staging, QC and pallets are single scans. Any 15+ minute stretch with none of these is counted as not working (breaks included). Pallets released are only the ones seen in Pending Dispatch during a refresh — a pallet dispatched before the next refresh may be missed.</p></div>`;
   }
@@ -784,7 +785,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       const present = r.today in PRESENT;
       let st, where, cls;
       const pk = pickOpen[k];
-      if (op) { st = 'Working'; cls = 'ok'; where = `Sortation — job open ${elapsedStr(ref - tsMs(op.createdAt))}`; }
+      if (op) { st = 'Working'; cls = 'ok'; where = `Sortation — job started ${elapsedStr(ref - tsMs(jobStart(op)))} ago`; }
       else if (pk) { st = 'Working'; cls = 'ok'; where = `Picking — ${pk.zone || ''} job open ${elapsedStr(ref - tsMs(pk.cr))}`; }
       else if (ws2.length && ref - ws2[0][1].last <= 30 * 60000) { st = 'Working'; cls = 'ok'; where = `${ws2[0][0]} — last ${ago(ws2[0][1].last)} ago`; }
       else if (ws2.length) { st = 'Idle'; cls = 'idle'; where = `Last: ${ws2[0][0]} — ${ago(ws2[0][1].last)} ago`; }
