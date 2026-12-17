@@ -756,9 +756,84 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       ${pl.length ? `<h4>Pallets released</h4><table><tr><th>Pallet</th><th>Branch</th><th class="n">Released</th><th class="n">Totes</th><th class="n">Qty</th></tr>${pl.sort((a, b) => a.at.localeCompare(b.at)).map((p) => `<tr><td class="id">${esc(p.pallet)}</td><td>${esc(p.branch || p.ds)} <span class="id">${esc(p.ds)}</span></td><td class="n">${esc(p.at.slice(11, 16))}</td><td class="n">${fmt(p.totes)}</td><td class="n">${fmt(p.qty)}</td></tr>`).join('')}</table>` : ''}
       <p class="note">Picking job time = job opened → closed. Sort jobs count from created to completed. Staging, QC and pallets are single scans. Any 15+ minute stretch with none of these is counted as not working (breaks included). Pallets released are only the ones seen in Pending Dispatch during a refresh — a pallet dispatched before the next refresh may be missed.</p></div>`;
   }
-  function whoTab(ctx) {
+  // "Updated 3 min ago" — أخضر لحد 10 دقايق، أصفر لحد حد التنبيه، أحمر بعده
+  function tickFresh() {
+    const e = document.getElementById('fresh'); if (!e) return;
+    const t = +e.dataset.ts; if (!t) { e.textContent = 'No data yet'; return; }
+    const m = Math.floor((Date.now() - t) / 60000);
+    e.textContent = `● Updated ${m < 1 ? 'just now' : elapsedStr(m * 60000) + ' ago'} (${new Date(t).toTimeString().slice(0, 5)})`;
+    e.className = 'fresh ' + (m <= 10 ? 'f-ok' : m <= acfg().stale ? 'f-mid' : 'f-bad');
+  }
+  /* ===================== ⚠️ التنبيهات ===================== */
+  const ACFG_DEF = { stale: 25, sortOpen: 60, pickOpen: 45, idle: 30, penTotes: 150, palletAge: 3 };
+  const ACFG_LBL = { stale: 'Data older than (min)', sortOpen: 'Sort job open longer than (min)', pickOpen: 'Picking job open longer than (min)', idle: 'Stage night idle for (min)', penTotes: 'Pending staging totes over', palletAge: 'Pallet waiting longer than (hours)' };
+  const acfg = () => { let o = {}; try { o = JSON.parse(LS('alert_cfg') || '{}'); } catch (e) {} return { ...ACFG_DEF, ...o }; };
+  function computeAlerts(ctx) {
+    const c = acfg(), out = [], now = Date.now();
+    const upd = tsMs(DATA.updatedAt);
+    if (upd && now - upd > c.stale * 60000) out.push({ lv: 'red', id: 'stale', t: `Data is ${elapsedStr(now - upd)} old`, d: 'Is the Minutes tab open with auto refresh on?' });
+    const so = (DATA.open || []).filter((j) => !j.lead).map((j) => ({ ...j, m: (now - tsMs(jobStart(j))) / 60000 })).filter((j) => j.m > c.sortOpen).sort((a, b) => b.m - a.m);
+    if (so.length) out.push({ lv: 'red', id: 'sort:' + so.map((j) => j.id).join(','), t: `${so.length} sort job${so.length > 1 ? 's' : ''} open over ${c.sortOpen}m`, d: so.slice(0, 4).map((j) => `${nameFor(j.login).name.split(' ').slice(0, 2).join(' ')} ${elapsedStr(j.m * 60000)}`).join(' · '), go: 'jobs' });
+    const today = (ctx.date || '');
+    const po = (DATA.pick || []).filter((j) => /progress/i.test(j.status) && (!today || j.cr.slice(0, 10) === today)).map((j) => ({ ...j, m: (now - tsMs(j.cr)) / 60000 })).filter((j) => j.m > c.pickOpen).sort((a, b) => b.m - a.m);
+    if (po.length) out.push({ lv: 'amber', id: 'pick:' + po.map((j) => j.job).join(','), t: `${po.length} picking job${po.length > 1 ? 's' : ''} open over ${c.pickOpen}m`, d: po.slice(0, 4).map((j) => `${nameFor(j.login).name.split(' ').slice(0, 2).join(' ')} ${elapsedStr(j.m * 60000)}`).join(' · ') });
+    const W = whoCompute({ ...ctx, idleMin: c.idle });
+    if (W) {
+      const idle = W.pres.filter((r) => r.cls === 'idle'), none = W.pres.filter((r) => r.cls === 'none');
+      if (idle.length) out.push({ lv: 'amber', id: 'idle:' + idle.map((r) => r.k).join(','), t: `${idle.length} Stage night idle ${c.idle}m+`, d: idle.slice(0, 5).map((r) => r.name.split(' ').slice(0, 2).join(' ')).join(' · '), go: 'who' });
+      if (none.length) out.push({ lv: 'amber', id: 'none:' + none.map((r) => r.k).join(','), t: `${none.length} present but no activity`, d: none.slice(0, 5).map((r) => r.name.split(' ').slice(0, 2).join(' ')).join(' · '), go: 'who' });
+    }
+    const pen = num((DATA.stage || {}).penTotes);
+    if (pen > c.penTotes) out.push({ lv: 'amber', id: 'pen:' + Math.floor(pen / 50), t: `${fmt(pen)} totes waiting for staging`, d: `${(DATA.stage || {}).penQty || ''} units · over ${c.penTotes}` });
+    const old = ((DATA.dispatch && DATA.dispatch.pallets) || []).filter((r) => num(r[6]) >= c.palletAge).sort((a, b) => num(b[6]) - num(a[6]));
+    if (old.length) out.push({ lv: 'amber', id: 'pal:' + old.map((r) => r[0]).join(','), t: `${old.length} pallet${old.length > 1 ? 's' : ''} waiting ${c.palletAge}h+ for dispatch`, d: old.slice(0, 4).map((r) => `${r[2] || r[1]} ${num(r[6])}h`).join(' · ') });
+    return out;
+  }
+  function alertsBar(list) {
+    const on = LS('alert_notify') === '1';
+    const items = list.map((a) => `<div class="al ${a.lv}" ${a.go ? `data-go="${a.go}"` : ''}><b>${a.lv === 'red' ? '🔴' : '🟠'} ${esc(a.t)}</b>${a.d ? `<span>${esc(a.d)}</span>` : ''}</div>`).join('');
+    return `<div class="alerts">${items || '<div class="al ok"><b>✅ All good</b><span>No alerts right now</span></div>'}
+      <div class="alc"><button class="g sm" id="anot" title="Desktop notification + sound for new red alerts">${on ? '🔔 On' : '🔕 Off'}</button><button class="g sm" id="acfg" title="Alert limits">⚙️</button></div></div>`;
+  }
+  let NOTIFIED = new Set();
+  function notifyNew(list) {
+    if (LS('alert_notify') !== '1') return;
+    const fresh = list.filter((a) => a.lv === 'red' && !NOTIFIED.has(a.id));
+    list.forEach((a) => NOTIFIED.add(a.id));
+    if (!fresh.length) return;
+    try { const ac = new (window.AudioContext || window.webkitAudioContext)(); const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.35); } catch (e) {}
+    try { if (window.Notification && Notification.permission === 'granted') new Notification('CAIID01 — ' + fresh[0].t, { body: fresh.map((a) => a.d || a.t).join('\n') }); } catch (e) {}
+  }
+  function alertSettings() {
+    const c = acfg();
+    const box = document.createElement('div');
+    box.className = 'modal';
+    box.innerHTML = `<div class="mbox"><h3>⚙️ Alert limits</h3>${Object.keys(ACFG_DEF).map((k) => `<label>${ACFG_LBL[k]}<input type="number" min="0" id="ac_${k}" value="${c[k]}"></label>`).join('')}
+      <div class="mrow"><button class="g" id="ac_x">Cancel</button><button class="g" id="ac_r">Defaults</button><button id="ac_s">Save</button></div></div>`;
+    document.body.appendChild(box);
+    box.querySelector('#ac_x').onclick = () => box.remove();
+    box.querySelector('#ac_r').onclick = () => { LS('alert_cfg', null); box.remove(); render(); };
+    box.querySelector('#ac_s').onclick = () => { const o = {}; for (const k of Object.keys(ACFG_DEF)) o[k] = +box.querySelector('#ac_' + k).value || ACFG_DEF[k]; LS('alert_cfg', JSON.stringify(o)); box.remove(); render(); };
+  }
+  /* ===================== 📈 رسم بالساعة ===================== */
+  function hourChart(title, unit, pts) {
+    // pts: [{h:'02', v}]
+    if (!pts.length) return `<div class="chart"><div class="ct">${title}</div><div class="empty">No data</div></div>`;
+    const mx = Math.max(...pts.map((p) => p.v), 1), W = 100 / pts.length;
+    const peak = pts.reduce((a, p) => (p.v > a.v ? p : a), pts[0]);
+    return `<div class="chart"><div class="ct">${title} <span>${fmt(pts.reduce((a, p) => a + p.v, 0))} ${unit} · peak ${peak.h}:00</span></div>
+      <div class="cbars">${pts.map((p) => `<div class="cb" style="width:${W}%" title="${p.h}:00–${p.h}:59 · ${fmt(p.v)} ${unit}"><span class="cv">${p.v ? fmt(p.v) : ''}</span><i style="height:${(p.v / mx * 100).toFixed(1)}%"></i><span class="ch">${p.h}</span></div>`).join('')}</div></div>`;
+  }
+  function hourly(items) { // items: [{hm, v}]
+    const by = {}; for (const it of items) { const h = (it.hm || '').slice(0, 2); if (!h) continue; by[h] = (by[h] || 0) + it.v; }
+    const hs = Object.keys(by).sort(); if (!hs.length) return [];
+    const out = []; for (let h = +hs[0]; h <= +hs[hs.length - 1]; h++) { const k = String(h).padStart(2, '0'); out.push({ h: k, v: by[k] || 0 }); }
+    return out;
+  }
+  // حساب مين شغال / واقف / ما اشتغلش — بيستخدمه تابة Who's where والتنبيهات
+  function whoCompute(ctx) {
     const R = DATA.roster || [];
-    if (!R.length) return '<div class="card"><div class="empty">No attendance yet — press "🔄 Refresh all" in Minutes (script v3.8+) so it reads the attendance sheet.</div></div>';
+    if (!R.length) return null;
     const wt = 'Stage', ws = 'Night'; // ثابت: سب تيم Stage — شيفت Night بس
     const subs = [...new Set(R.map((r) => r.sub).filter(Boolean))].sort(), shifts = [...new Set(R.map((r) => r.shift).filter(Boolean))].sort();
     const inTeam = (r) => wt === '__all' || (wt === '__stage' ? /stage/i.test(r.sub) : r.sub === wt);
@@ -787,7 +862,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       const pk = pickOpen[k];
       if (op) { st = 'Working'; cls = 'ok'; where = `Sortation — job started ${elapsedStr(ref - tsMs(jobStart(op)))} ago`; }
       else if (pk) { st = 'Working'; cls = 'ok'; where = `Picking — ${pk.zone || ''} job open ${elapsedStr(ref - tsMs(pk.cr))}`; }
-      else if (ws2.length && ref - ws2[0][1].last <= 30 * 60000) { st = 'Working'; cls = 'ok'; where = `${ws2[0][0]} — last ${ago(ws2[0][1].last)} ago`; }
+      else if (ws2.length && ref - ws2[0][1].last <= (ctx.idleMin || 30) * 60000) { st = 'Working'; cls = 'ok'; where = `${ws2[0][0]} — last ${ago(ws2[0][1].last)} ago`; }
       else if (ws2.length) { st = 'Idle'; cls = 'idle'; where = `Last: ${ws2[0][0]} — ${ago(ws2[0][1].last)} ago`; }
       else { st = present ? 'No activity' : '—'; cls = present ? 'none' : 'abs'; where = present ? 'Not seen in Picking / Sortation / Staging / QC / Pallets' : ''; }
       return { ...r, k, present, st, cls, where, done, rank: { ok: 0, idle: 1, none: 2, abs: 3 }[cls] };
@@ -796,6 +871,12 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     const abs = rows.filter((r) => !pres.includes(r)).sort((x, y) => (x.today || 'ZZ').localeCompare(y.today || 'ZZ') || x.name.localeCompare(y.name));
     const inList = new Set(list.map((r) => key8(r.id)));
     const others = Object.entries(act).filter(([k, a]) => !inList.has(k) && a.Staging).map(([k, a]) => { const r = R.find((x) => key8(x.id) === k); return { k, name: r ? r.name : (nameFor(k.toLowerCase()).name), team: r ? `${r.sub || r.team} · ${r.shift}` : 'not in attendance sheet', n: a.Staging.n, last: a.Staging.last }; }).sort((x, y) => y.n - x.n);
+    return { R, list, act, rows, pres, abs, others, ref, ago };
+  }
+  function whoTab(ctx) {
+    const W = whoCompute(ctx);
+    if (!W) return '<div class="card"><div class="empty">No attendance yet — press "🔄 Refresh all" in Minutes so it reads the attendance sheet.</div></div>';
+    const { R, pres, abs, others, ago } = W;
     const cnt = (c) => pres.filter((r) => r.cls === c).length;
     const badge = { ok: '🟢 Working', idle: '🟡 Idle', none: '🔴 No activity', abs: '⚪' };
     const att = (r) => r.today ? `${esc(r.today)} · ${esc(PRESENT[r.today] || ABSENT[r.today] || r.today)}` : 'Not marked';
@@ -901,8 +982,16 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     const sRows = sp.map((p, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(p.name)}</b><div class="id">${esc(p.id)}</div></td><td class="n">${p.jobs.length}</td><td class="n">${fmt(p.totes)}</td><td class="n big">${fmt(p.units)}</td><td>${bar(p.units, sp[0] && sp[0].units)}</td></tr>`).join('') || empty;
     const gRows = gp.filter((p) => !EXTRA_NAMES[p.login.slice(0, 8).toUpperCase()]).map((p, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(p.name)}</b><div class="id">${esc(p.id)}</div></td><td class="n big">${fmt(p.totes)}</td><td class="n">${fmt(p.qty)}</td><td class="n">${p.ds.size}</td><td>${bar(p.totes, gp[0] && gp[0].totes)}</td></tr>`).join('') || empty;
     const kpi = (k, v, d, cls = '') => `<div class="kpi ${cls}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
+    const ALR = computeAlerts({ stT, sf, qcT, key, date: selDate, label: shiftLabel(key) });
+    notifyNew(ALR);
+    const pkT = (DATA.pick || []).filter((j) => !/progress/i.test(j.status) && j.cl && (!selDate || j.cr.slice(0, 10) === selDate) && inShift(j.cl.slice(11, 16), key));
+    const charts = `<div class="charts">
+      ${hourChart('🛒 Picking', 'units', hourly(pkT.map((j) => ({ hm: j.cl.slice(11, 16), v: j.qty }))))}
+      ${hourChart('🏆 Sortation', 'units', hourly(sf ? sf.jobs.map((j) => ({ hm: j.done, v: j.units })) : []))}
+      ${hourChart('📦 Staging', 'totes', hourly(stT.map((t) => ({ hm: t.hm, v: 1 }))))}
+      ${hourChart('🔍 QC', 'totes', hourly(qcT.map((t) => ({ hm: t.hm, v: 1 }))))}</div>`;
     $('app').innerHTML = `
-      <header><img src="${LOGO}"><div><h1>CAIID01 Dashboard</h1><div class="sub">Last update: ${esc(DATA.updatedAt || '—')}${so ? ' · sortation ' + esc(so.date || '') : ''}</div></div>
+      <header><img src="${LOGO}"><div><h1>CAIID01 Dashboard</h1><div class="sub"><span class="fresh" id="fresh" data-ts="${tsMs(DATA.updatedAt) || ''}"></span>${so ? ' · sortation ' + esc(so.date || '') : ''}</div></div>
         <div class="ctl">
           <select id="dt" title="Sortation day">${(DATA.dates || []).map((d) => `<option ${so && d === so.date ? 'selected' : ''}>${esc(d)}</option>`).join('') || '<option>—</option>'}</select>
           <select id="sh">${Object.entries(SHIFTS).map(([k, v]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
@@ -911,6 +1000,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
           <button class="g" id="out" title="Change sheet">⚙️ Sheet</button>
         </div></header>
       <main>
+        ${alertsBar(ALR)}
         <div class="tabs"><button class="tab ${tabNow === 'sum' ? 'on' : ''}" id="t1">📊 Summary</button><button class="tab ${tabNow === 'jobs' ? 'on' : ''}" id="t2">⏱️ Job times</button><button class="tab ${tabNow === 'who' ? 'on' : ''}" id="t3">👥 Who's where</button></div>
         <div class="kpis">
           ${kpi('Sortation — done', sf ? fmt(sU) : '—', sf ? `units · ${fmt(sTo)} totes · ${sf.jobs.length} jobs · ${esc(shiftLabel(key))}` : 'No data', 'dark')}
@@ -920,7 +1010,8 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
           ${kpi('QC — done', fmt(qcQ), `units · ${fmt(qcTo)} totes · ${qcIss} issues · ${esc(shiftLabel(key))}`, 'dark')}
           ${kpi('Pending Dispatch', DATA.dispatch ? fmt(DATA.dispatch.pallets.reduce((t, r) => t + r[3], 0)) : '—', DATA.dispatch ? `units · ${DATA.dispatch.pallets.length} pallets · live` : 'Run Refresh all in Minutes')}
         </div>
-        <div class="pdfs"><b>⬇️ PDF:</b>
+        ${tabNow === 'sum' ? charts : ''}
+        <div class="pdfs" style="${tabNow === 'sum' ? '' : 'display:none'}"><b>⬇️ PDF:</b>
           <button id="p1">🏆 Sortation heroes</button>
           <button id="p2">📦 Staging heroes</button>
           <button id="p3">📊 Manager summary</button>
@@ -938,6 +1029,14 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
         <p class="note">Data comes from the DASH BOARD STAGE sheet. It updates when the Minutes Central script runs "🔄 Refresh all" (by hand or every 20 minutes); this page checks the sheet every minute and shows new numbers by itself. Pick a day from the list to see earlier days.</p>
       </main>`;
     $('sh').onchange = () => { LS('dash_shift', $('sh').value); render(); };
+    tickFresh();
+    document.querySelectorAll('.al[data-go]').forEach((e) => (e.onclick = () => { LS('dash_tab', e.dataset.go); render(); window.scrollTo(0, 0); }));
+    $('acfg').onclick = alertSettings;
+    $('anot').onclick = async () => {
+      if (LS('alert_notify') === '1') { LS('alert_notify', '0'); return render(); }
+      try { if (window.Notification && Notification.permission !== 'granted') await Notification.requestPermission(); } catch (e) {}
+      LS('alert_notify', '1'); NOTIFIED = new Set(); render();
+    };
     $('t1').onclick = () => { LS('dash_tab', 'sum'); render(); };
     $('t2').onclick = () => { LS('dash_tab', 'jobs'); render(); };
     $('t3').onclick = () => { LS('dash_tab', 'who'); render(); };
@@ -974,6 +1073,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
 
   load();
   // الموقع بيبص على الشيت لوحده كل دقيقة، ولو فيه أرقام جديدة بيعرضها من غير ما تدوس Refresh
-  setInterval(() => { if (!document.hidden && !document.querySelector('button[disabled]')) load(true); }, 60000);
+  setInterval(() => { if (!document.hidden && !document.querySelector('button[disabled]') && !document.querySelector('.modal')) load(true); }, 30000);
+  setInterval(tickFresh, 20000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(true); });
 })();

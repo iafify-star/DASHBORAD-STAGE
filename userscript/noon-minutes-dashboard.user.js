@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      4.2
+// @version      4.4
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js
@@ -1302,19 +1302,20 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     addBtn('🔄 حدّث الأسامي من الشيت', refreshNames);
   }
   /* ===================== تحديث تلقائي كل 20 دقيقة ===================== */
-  const AUTO_MIN = 20;
-  const autoOn = () => !!GM_getValue('autoRefresh', false);
+  const AUTO_STEPS = [0, 5, 10, 20]; // كل دوسة: مقفول ← 5 ← 10 ← 20 ← مقفول
+  const autoMin = () => (GM_getValue('autoRefresh', false) ? GM_getValue('autoMin', 20) : 0);
+  const autoOn = () => autoMin() > 0;
   function autoLabel() {
-    if (!autoOn()) return '⏱️ تحديث تلقائي كل 20 دقيقة: مقفول';
-    const next = GM_getValue('autoLastAt', 0) + AUTO_MIN * 60000;
+    if (!autoOn()) return '⏱️ تحديث تلقائي: مقفول (دوس لتشغيله)';
+    const next = GM_getValue('autoLastAt', 0) + autoMin() * 60000;
     const m = Math.max(0, Math.ceil((next - Date.now()) / 60000));
-    return `⏱️ تحديث تلقائي: شغّال — الجاي بعد ${m} دقيقة`;
+    return `⏱️ تلقائي كل ${autoMin()} د — الجاي بعد ${m} د`;
   }
   function autoTick() {
     const b = panel.querySelector('#nm-auto');
     if (b) { b.textContent = autoLabel(); b.style.background = autoOn() ? '#1F8F4E' : '#33333a'; }
     if (!autoOn() || GM_getValue('job', null) || panel.style.display === 'none') return;
-    if (Date.now() - GM_getValue('autoLastAt', 0) < AUTO_MIN * 60000) return;
+    if (Date.now() - GM_getValue('autoLastAt', 0) < autoMin() * 60000) return;
     GM_setValue('autoLastAt', Date.now());
     status('⏱️ تحديث تلقائي...');
     startRefreshAll(todayStr(), true);
@@ -1325,10 +1326,10 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     b.id = 'nm-auto';
     b.style.cssText = 'border:0;border-radius:8px;padding:7px 10px;cursor:pointer;font:bold 13px Tahoma,sans-serif;background:#33333a;color:#fff';
     b.onclick = () => {
-      const on = !autoOn();
-      GM_setValue('autoRefresh', on);
-      if (on) GM_setValue('autoLastAt', Date.now()); // أول تحديث بعد 20 دقيقة (دوس حدّث كله لو عايزه دلوقتي)
-      status(on ? '⏱️ التحديث التلقائي اشتغل — سيب التابة دي مفتوحة' : '⏱️ التحديث التلقائي اتقفل');
+      const cur = autoMin(), nxt = AUTO_STEPS[(AUTO_STEPS.indexOf(cur) + 1) % AUTO_STEPS.length];
+      GM_setValue('autoRefresh', nxt > 0); if (nxt) GM_setValue('autoMin', nxt);
+      if (nxt && !cur) GM_setValue('autoLastAt', 0); // أول ما يشتغل: يحدّث على طول
+      status(nxt ? `⏱️ التحديث التلقائي كل ${nxt} دقايق — سيب التابة دي مفتوحة` : '⏱️ التحديث التلقائي اتقفل');
       autoTick();
     };
     panel.querySelector('#nm-btns').appendChild(b);
