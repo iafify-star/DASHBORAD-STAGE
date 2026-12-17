@@ -766,7 +766,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
   }
   /* ===================== ⚠️ التنبيهات ===================== */
   const ACFG_DEF = { stale: 25, sortOpen: 60, pickOpen: 45, idle: 30, penTotes: 150, palletAge: 3 };
-  const ACFG_LBL = { stale: 'Data older than (min)', sortOpen: 'Sort job open longer than (min)', pickOpen: 'Picking job open longer than (min)', idle: 'Stage night idle for (min)', penTotes: 'Pending staging totes over', palletAge: 'Pallet waiting longer than (hours)' };
+  const ACFG_LBL = { stale: 'Data older than (min)', sortOpen: 'Sort job open longer than (min)', pickOpen: 'Picking job open longer than (min)', idle: 'Stage idle for (min)', penTotes: 'Pending staging totes over', palletAge: 'Pallet waiting longer than (hours)' };
   const acfg = () => { let o = {}; try { o = JSON.parse(LS('alert_cfg') || '{}'); } catch (e) {} return { ...ACFG_DEF, ...o }; };
   function computeAlerts(ctx) {
     const c = acfg(), out = [], now = Date.now();
@@ -780,7 +780,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     const W = whoCompute({ ...ctx, idleMin: c.idle });
     if (W) {
       const idle = W.pres.filter((r) => r.cls === 'idle'), none = W.pres.filter((r) => r.cls === 'none');
-      if (idle.length) out.push({ lv: 'amber', id: 'idle:' + idle.map((r) => r.k).join(','), t: `${idle.length} Stage night idle ${c.idle}m+`, d: idle.slice(0, 5).map((r) => r.name.split(' ').slice(0, 2).join(' ')).join(' · '), go: 'who' });
+      if (idle.length) out.push({ lv: 'amber', id: 'idle:' + idle.map((r) => r.k).join(','), t: `${idle.length} Stage ${(ROSTER_SHIFT[ctx.key] || '').toLowerCase()} idle ${c.idle}m+`, d: idle.slice(0, 5).map((r) => r.name.split(' ').slice(0, 2).join(' ')).join(' · '), go: 'who' });
       if (none.length) out.push({ lv: 'amber', id: 'none:' + none.map((r) => r.k).join(','), t: `${none.length} present but no activity`, d: none.slice(0, 5).map((r) => r.name.split(' ').slice(0, 2).join(' ')).join(' · '), go: 'who' });
     }
     const pen = num((DATA.stage || {}).penTotes);
@@ -831,10 +831,12 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     return out;
   }
   // حساب مين شغال / واقف / ما اشتغلش — بيستخدمه تابة Who's where والتنبيهات
+  const ROSTER_SHIFT = { night: 'Night', morning: 'Morning', evening: 'Between' };
   function whoCompute(ctx) {
     const R = DATA.roster || [];
     if (!R.length) return null;
-    const wt = 'Stage', ws = 'Night'; // ثابت: سب تيم Stage — شيفت Night بس
+    // سب تيم Stage — والشيفت حسب الوردية المختارة فوق (Night / Morning / Evening=Between). All day أو Custom = كل الشيفتات
+    const wt = 'Stage', ws = ROSTER_SHIFT[ctx.key] || '__all';
     const subs = [...new Set(R.map((r) => r.sub).filter(Boolean))].sort(), shifts = [...new Set(R.map((r) => r.shift).filter(Boolean))].sort();
     const inTeam = (r) => wt === '__all' || (wt === '__stage' ? /stage/i.test(r.sub) : r.sub === wt);
     const list = R.filter((r) => inTeam(r) && (ws === '__all' || r.shift === ws) && !/inactive/i.test(r.active));
@@ -881,8 +883,8 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     const badge = { ok: '🟢 Working', idle: '🟡 Idle', none: '🔴 No activity', abs: '⚪' };
     const att = (r) => r.today ? `${esc(r.today)} · ${esc(PRESENT[r.today] || ABSENT[r.today] || r.today)}` : 'Not marked';
     const sel = (id, v, opts) => `<select id="${id}">${opts.map(([k, l]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
-    return `<div class="card" style="margin-bottom:16px"><h2>👥 Stage · Night — who is working where <span>attendance ${esc(R[0].date || '')} (read ${esc(R[0].readAt || '')}) · activity ${esc(ctx.label)} · as of ${esc(DATA.updatedAt || '')}</span></h2>
-      <div class="whof">Sub-Team: Stage · Shift: Night</div>
+    return `<div class="card" style="margin-bottom:16px"><h2>👥 Stage · ${esc(ROSTER_SHIFT[ctx.key] || 'All shifts')} — who is working where <span>attendance ${esc(R[0].date || '')} (read ${esc(R[0].readAt || '')}) · activity ${esc(ctx.label)} · as of ${esc(DATA.updatedAt || '')}</span></h2>
+      <div class="whof">Sub-Team: Stage · Shift: ${esc(ROSTER_SHIFT[ctx.key] || 'all shifts')} <span class="id">(change the shift at the top)</span></div>
       <div class="whos"><input id="wq" placeholder="🔎 Search a user, ID or name — e.g. mak50292mts" value="${esc(LS('who_q') || '')}"><button class="y" id="wqb">Show full day</button>${LS('who_q') ? '<button class="g" id="wqc">✕ Clear</button>' : ''}</div>
       ${LS('who_q') ? personCard(LS('who_q'), ctx) : ''}
       <div class="whok"><b>${pres.length}</b> present · <b class="g1">${cnt('ok')}</b> working · <b class="g2">${cnt('idle')}</b> idle (no scan for 30+ min) · <b class="g3">${cnt('none')}</b> no activity · <b>${abs.length}</b> not present</div>
