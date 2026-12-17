@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      4.5
+// @version      4.6
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @match        https://dashborad-stage.iafify.workers.dev/*
@@ -828,19 +828,31 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const local = (iso) => { const d = new Date(/Z|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z'); return isNaN(d) ? '' : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
     const todo = pallets.filter((p) => !cache[p[0]]);
     let i = 0;
-    for (const p of todo) {
+    const one = async (p) => {
       i++; status(`🔄 مين قفل البالتات: ${i} من ${todo.length}`);
       try {
         const r = await W.fetch('/_svc/mx-instant-api-cwm/web-tool/pallet-details-view', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ palletCode: p[0], numberOfRows: 1, offset: 0 }) });
-        if (!r.ok) continue;
+        if (!r.ok) return;
         const j = await r.json();
         cache[p[0]] = [(j.released_by || '').split('@')[0], local(j.released_at || ''), j.destination_darkstore || p[1], +j.total_qty || p[3], +j.tote_count || p[4]];
       } catch (e) { console.warn(p[0], e); }
-      await sleep(120);
-    }
+    };
+    for (let k = 0; k < todo.length; k += 6) await Promise.all(todo.slice(k, k + 6).map(one)); // 6 مع بعض
     const cut = Date.now() - 2 * 86400000; // نشيل اللي أقدم من يومين
     for (const [k, v] of Object.entries(cache)) { const t = Date.parse((v[1] || '').replace(' ', 'T')); if (t && t < cut) delete cache[k]; }
     GM_setValue('palletRel', cache);
+  }
+  async function fetchQcApi(date) {
+    const W = (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window);
+    const P = (u, b) => W.fetch('/_svc/mx-instant-api-cwm/web-tool/' + u, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then((r) => { if (!r.ok) throw new Error(u + ' HTTP ' + r.status); return r.json(); });
+    const base = { dataDateFrom: date, dataDateTo: date, warehouses: ['CAIID02', 'CAIID01'] };
+    const [v, sm] = await Promise.all([P('tote-qc-view', { ...base, qcStatusList: [], offset: 0, numberOfRows: 5000 }), P('tote-qc-summary', base).catch(() => null)]);
+    const pad = (n) => String(n).padStart(2, '0');
+    const loc = (iso) => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+    const rows = (v.data || []).filter((x) => x.qc_job_nr).map((x) => [(x.qc_operator || '').split('@')[0], +x.src_container_qty || 0, loc(x.qc_job_started_at), x.qc_status || '', +x.missing_qty || 0, +x.excess_qty || 0, +x.damaged_qty || 0, x.qc_job_nr, x.src_container_code || '']);
+    const sy = sm && sm.systematic;
+    GM_setValue('lastQc', { at: new Date().toLocaleString('en-GB'), date, rows, sys: sy ? fmt(sy.qty) : '', pct: sy ? sy.completed_pct + '%' : '' });
+    return rows.length;
   }
   /* البيكينج: كل جوبات اليوم من نفس الـ API اللي صفحة Picking Jobs View بتستخدمه (طلب واحد) */
   // الكمية اللي اتبيّكت فعلًا = مجموع الـ reports اللي حالتها picked (زي عمود Picked Qty في الصفحة: "432 / 253 Reports").
@@ -915,8 +927,17 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
           GM_setValue('lastDispatch', { at: new Date().toLocaleString('en-GB'), pallets, readyQty: ready ? ready[1] : '', readyDs: ready ? ready[2] : '' });
           try { await enrichReleases(pallets); } catch (e) { console.warn('releases', e); }
         } catch (e) { console.error(e); status('⚠ الديسباتش ما اتقراش: ' + e.message); }
-        GM_setValue('job', { ...job, step: 'qc' });
-        location.href = qcUrl(job.date);
+        // QC من الـ API على طول من غير ما نفتح صفحة QC (أسرع بكتير). لو فشل نرجع للطريقة القديمة.
+        status('🔄 تحديث كله (4/4): QC'); GM_setValue('pushStage', '4/4 QC|' + Date.now());
+        let qcOk = false;
+        try { await fetchQcApi(job.date); qcOk = true; } catch (e) { console.warn('qc api', e); }
+        if (!qcOk) { GM_setValue('job', { ...job, step: 'qc' }); location.href = qcUrl(job.date); return; }
+        try { status('🔄 البيكينج...'); await fetchPicking(job.date); } catch (e) { console.error(e); status('⚠ البيكينج ما اتقراش: ' + e.message); }
+        GM_setValue('job', null);
+        GM_setValue('lastRefresh', new Date().toLocaleString('en-GB'));
+        status('✔ اتحدّث كله' + (job.auto ? ' (تلقائي)' : ''));
+        if (!job.auto) openDashboard();
+        if (GM_getValue('syncUrl', '')) pushData();
       } else if (job.step === 'qc' && path.includes('/outbound/qc')) {
         status('🔄 تحديث كله (4/4): QC'); GM_setValue('pushStage', '4/4 QC|' + Date.now());
         await waitFor(() => /Systematic Qty/.test((document.querySelector('main') || document.body).innerText), 20000);
