@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      4.8
+// @version      4.9
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @match        https://dashborad-stage.iafify.workers.dev/*
@@ -869,7 +869,9 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     BG_BUSY = true;
     const W = (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window);
     const P = (u, b, txtOut) => W.fetch('/_svc/mx-instant-api-cwm/web-tool/' + u, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })
-      .then((r) => { if (!r.ok) throw new Error(u + ' ' + r.status); return txtOut ? r.text() : r.json(); });
+      .then((r) => { if (!r.ok) throw new Error(u + ' ' + r.status); return txtOut ? r.text().then(unwrapCsv) : r.json(); });
+    // بعض الـ Exports بترجع CSV على طول، وبعضها (زي الاستيدج) بترجع JSON فيه {"content": "...csv..."}
+    function unwrapCsv(t) { if (/^\s*\{/.test(t)) { try { const j = JSON.parse(t); if (j && typeof j.content === 'string') return j.content; } catch (e) {} } return t; }
     const base = { dataDateFrom: date, dataDateTo: date, warehouses: ['CAIID02', 'CAIID01'] };
     const now = () => new Date().toLocaleString('en-GB');
     const N = (n) => Number(n || 0).toLocaleString('en-US');
