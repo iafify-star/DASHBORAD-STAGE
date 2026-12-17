@@ -12,7 +12,11 @@
     custom:  { label: '⏱️ Custom time', from: '00:00', to: '23:59' },
   };
   try { SHIFTS.custom.from = localStorage.getItem('dash_cf') || '00:00'; SHIFTS.custom.to = localStorage.getItem('dash_ct') || '23:59'; } catch (e) {}
-  const shiftLabel = (k) => k === 'custom' ? `${SHIFTS.custom.from} – ${SHIFTS.custom.to}` : SHIFTS[k].label;
+  // أوفر تايم: ساعات زيادة بتتضاف لآخر الوردية (Night / Morning / Evening) — بتفضل محفوظة لحد ما تغيّرها
+  const otH = () => { try { return Math.max(0, Math.min(6, +localStorage.getItem('dash_ot') || 0)); } catch (e) { return 0; } };
+  const OT_KEYS = { night: 1, morning: 1, evening: 1 };
+  const shiftTo = (k) => { const sh = SHIFTS[k] || SHIFTS.all; if (!OT_KEYS[k] || !otH()) return sh.to; const [h, m] = sh.to.split(':').map(Number); return `${String((h + otH()) % 24).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
+  const shiftLabel = (k) => k === 'custom' ? `${SHIFTS.custom.from} – ${SHIFTS.custom.to}` : SHIFTS[k].label + (OT_KEYS[k] && otH() ? ` + ${otH()}h OT (to ${shiftTo(k)})` : '');
   const DS_NAMES = {
     CAIDS09: 'Fifth Settlement - 1st District', CAIDS10: 'First Settlement - El Banafseg', CAIDS11: 'New Cairo - One Golden SQ',
     CAIDS12: 'Sheikh Zayed', CAIDS13: 'Nasr City - 9th District', CAIDS14: 'Dokki', CAIDS15: '6th of October', CAIDS16: 'Haram',
@@ -26,9 +30,9 @@
   const nameFor = (login) => NAMES[login] || { id: login, name: login, found: false };
   const status = (m) => { const e = document.getElementById('msg'); if (e) e.textContent = m; };
   function inShift(hhmm, key) {
-    const sh = SHIFTS[key] || SHIFTS.all;
+    const sh = SHIFTS[key] || SHIFTS.all, to = shiftTo(key);
     if (!hhmm) return key === 'all';
-    return sh.from <= sh.to ? hhmm >= sh.from && hhmm <= sh.to : hhmm >= sh.from || hhmm <= sh.to;
+    return sh.from <= to ? hhmm >= sh.from && hhmm <= to : hhmm >= sh.from || hhmm <= to;
   }
   function forShift(res, key) {
     return { ...res, shiftKey: key, shiftLabel: shiftLabel(key), jobs: res.jobs.filter((j) => inShift(j.created, key)) };
@@ -997,6 +1001,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
         <div class="ctl">
           <select id="dt" title="Sortation day">${(DATA.dates || []).map((d) => `<option ${so && d === so.date ? 'selected' : ''}>${esc(d)}</option>`).join('') || '<option>—</option>'}</select>
           <select id="sh">${Object.entries(SHIFTS).map(([k, v]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
+          ${OT_KEYS[key] ? `<select id="ot" title="Overtime hours added to the end of the shift">${[0, 1, 2, 3, 4].map((h) => `<option value="${h}" ${h === otH() ? 'selected' : ''}>${h ? '+' + h + 'h overtime' : 'No overtime'}</option>`).join('')}</select>` : ''}
           ${key === 'custom' ? `<span>From <input type="time" id="cf" value="${SHIFTS.custom.from}"> to <input type="time" id="ct" value="${SHIFTS.custom.to}"></span>` : ''}
           <button class="y" id="ref">🔄 Refresh</button>
           <button class="g" id="out" title="Change sheet">⚙️ Sheet</button>
@@ -1031,6 +1036,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
         <p class="note">Data comes from the DASH BOARD STAGE sheet. It updates when the Minutes Central script runs "🔄 Refresh all" (by hand or every 20 minutes); this page checks the sheet every minute and shows new numbers by itself. Pick a day from the list to see earlier days.</p>
       </main>`;
     $('sh').onchange = () => { LS('dash_shift', $('sh').value); render(); };
+    if ($('ot')) $('ot').onchange = () => { LS('dash_ot', $('ot').value); render(); };
     tickFresh(); showLive();
     document.querySelectorAll('.al[data-go]').forEach((e) => (e.onclick = () => { LS('dash_tab', e.dataset.go); render(); window.scrollTo(0, 0); }));
     $('acfg').onclick = alertSettings;
