@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      5.0
+// @version      5.1
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @match        https://dashborad-stage.iafify.workers.dev/*
@@ -1304,94 +1304,122 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     return a || b ? `<h2>Hour by hour <span>output</span></h2><div class="hb">${a}${b}</div>` : '';
   }
   function managerHtml(st, so, stT, label, rem, disp, qcT, qcInfo) {
+    // ملخص المدير — صفحة واحدة: الأرقام + ساعة بساعة + أعلى 5 في كل قسم + الديسباتش في سطر
     const qp = qcAgg(qcT);
-    const qcQty = qp.reduce((a, p) => a + p.qty, 0), qcTotes = qp.reduce((a, p) => a + p.totes, 0), qcMis = qp.reduce((a, p) => a + p.mis, 0), qcExc = qp.reduce((a, p) => a + p.exc, 0), qcDmg = qp.reduce((a, p) => a + p.dmg, 0);
-    const qRows = qp.map((p, i) => `<tr><td class="n">${i < 3 ? ['🥇','🥈','🥉'][i] : i + 1}</td><td>${esc(p.name)}</td><td class="m">${esc(p.id)}</td><td class="n">${fmt(p.totes)}</td><td class="n b">${fmt(p.qty)}</td><td class="n">${p.mis || ''}</td><td class="n">${p.exc || ''}</td><td class="n">${p.dmg || ''}</td><td class="n">${qcQty ? (p.qty / qcQty * 100).toFixed(0) + '%' : ''}</td></tr>`).join('');
+    const qcQty = qp.reduce((a, p) => a + p.qty, 0), qcTotes = qp.reduce((a, p) => a + p.totes, 0), qcIss = qp.reduce((a, p) => a + p.mis + p.exc + p.dmg, 0);
     const dby = {};
-    for (const r of ((disp && disp.pallets) || [])) { const a = (dby[r[1]] ||= { ds: r[1], p: 0, q: 0, t: 0 }); a.p++; a.q += +r[3] || 0; a.t += +r[4] || 0; }
+    for (const r of ((disp && disp.pallets) || [])) { const a = (dby[r[1]] ||= { ds: r[1], p: 0, q: 0 }); a.p++; a.q += +r[3] || 0; }
     const dispRows = Object.values(dby).sort((x, y) => y.q - x.q);
-    const dispPallets = dispRows.reduce((a, r) => a + r.p, 0), dispQty = dispRows.reduce((a, r) => a + r.q, 0), dispTotes = dispRows.reduce((a, r) => a + r.t, 0);
+    const dispPallets = dispRows.reduce((a, r) => a + r.p, 0), dispQty = dispRows.reduce((a, r) => a + r.q, 0);
     stT = stT || [];
-    const card = (k, v, d, hero) => `<div class="c ${hero ? 'hero' : ''}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
     const isLead = (login) => !!EXTRA_NAMES[String(login || '').slice(0, 8).toUpperCase()];
     const sp = so ? aggregate(so.jobs).filter((p) => !isLead(p.login)) : [];
     const soT = sp.reduce((a, p) => a + p.units, 0), soTotes = sp.reduce((a, p) => a + p.totes, 0), soJobs = sp.reduce((a, p) => a + p.jobs.length, 0);
     const by = {};
-    for (const t of stT) { const a = (by[t.login] ||= { login: t.login, totes: 0, qty: 0, ds: new Set() }); a.totes++; a.qty += t.qty; a.ds.add(t.ds); }
+    for (const t of stT) { const a = (by[t.login] ||= { login: t.login, totes: 0, qty: 0 }); a.totes++; a.qty += t.qty; }
     const gp = Object.values(by).filter((p) => !isLead(p.login)).map((a) => ({ ...a, ...nameFor(a.login) })).sort((x, y) => y.totes - x.totes || y.qty - x.qty);
     const stTotes = gp.reduce((a, p) => a + p.totes, 0), stQty = gp.reduce((a, p) => a + p.qty, 0);
-    const sRows = sp.map((p, i) => `<tr><td class="n">${i < 3 ? ['🥇','🥈','🥉'][i] : i + 1}</td><td>${esc(p.name)}</td><td class="m">${esc(p.id)}</td><td class="n">${p.jobs.length}</td><td class="n">${fmt(p.totes)}</td><td class="n b">${fmt(p.units)}</td><td class="n">${soT ? (p.units / soT * 100).toFixed(0) + '%' : ''}</td></tr>`).join('');
-    const gRows = gp.map((p, i) => `<tr><td class="n">${i < 3 ? ['🥇','🥈','🥉'][i] : i + 1}</td><td>${esc(p.name)}</td><td class="m">${esc(p.id)}</td><td class="n b">${fmt(p.totes)}</td><td class="n">${fmt(p.qty)}</td><td class="n">${p.ds.size}</td><td class="n">${stTotes ? (p.totes / stTotes * 100).toFixed(0) + '%' : ''}</td></tr>`).join('');
+    const card = (k, v, d, hero) => `<div class="c ${hero ? 'hero' : ''}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
+    const short = (n) => String(n || '').split(' ').slice(0, 3).join(' ');
+    const top5 = (title, list, val, unit, sub) => `<div class="tp"><div class="th">${title}<span>${list.length} people</span></div>
+      ${list.slice(0, 5).map((p, i) => `<div class="tr ${i === 0 ? 'f' : ''}"><i>${['🥇', '🥈', '🥉'][i] || i + 1}</i><b>${esc(short(p.name))}</b><em>${fmt(val(p))}</em></div>`).join('') || '<div class="tr"><b>No data</b></div>'}
+      ${list.length > 5 ? `<div class="more">+${list.length - 5} more · ${unit}</div>` : `<div class="more">${unit}</div>`}<div class="tsub">${sub}</div></div>`;
     const period = label || (so && so.shiftLabel) || '';
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>CAIID01 Shift Summary ${esc((st && st.date) || '')}</title><style>
 @page{size:A4;margin:0}*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:'Segoe UI',Arial,sans-serif;color:#16161A;font-size:9.3pt;-webkit-print-color-adjust:exact;print-color-adjust:exact;margin:0;background:#fff}
-.band{background:#F1E02E;padding:9mm 13mm 7mm;display:flex;justify-content:space-between;align-items:center;position:relative;overflow:hidden}
-.band:after{content:'';position:absolute;right:-20mm;top:-25mm;width:70mm;height:70mm;border-radius:50%;background:rgba(255,255,255,.18)}
-.band h1{font-size:21pt;font-weight:800;letter-spacing:-.3px}
-.band .s{font-size:9.5pt;font-weight:600;margin-top:1mm}
-.band img{height:16mm;border-radius:2mm;position:relative;z-index:1}
-.strip{background:#16161A;color:#fff;padding:2.2mm 13mm;font-size:8.2pt;display:flex;justify-content:space-between}
-.strip b{color:#F1E02E}
-.body{padding:6mm 13mm 0}
+body{font-family:'Segoe UI',Arial,sans-serif;color:#16161A;font-size:9.3pt;-webkit-print-color-adjust:exact;print-color-adjust:exact;background:#fff}
+.page{width:210mm;height:297mm;overflow:hidden;display:flex;flex-direction:column}
+.band{background:#F1E02E;padding:8mm 13mm 6mm;display:flex;justify-content:space-between;align-items:center}
+.band h1{font-size:20pt;font-weight:800}.band .s{font-size:9.5pt;font-weight:600;margin-top:1mm}.band img{height:14mm;border-radius:2mm}
+.strip{background:#16161A;color:#fff;padding:2mm 13mm;font-size:8pt;display:flex;justify-content:space-between}.strip b{color:#F1E02E}
+.body{padding:5mm 13mm 0;flex:1}
 .g{display:grid;grid-template-columns:repeat(3,1fr);gap:2.5mm}
-.c{border-radius:2.5mm;padding:3.5mm 4mm;background:#F5F5F2;border-top:1.2mm solid #F1E02E}
-.c.hero{background:#16161A;color:#fff;border-top-color:#F1E02E}
-.k{font-size:7.3pt;color:#6E6E76;text-transform:uppercase;letter-spacing:.5px;font-weight:700}
-.v{font-size:19pt;font-weight:800;margin-top:1mm;letter-spacing:-.3px}.d{font-size:7.8pt;color:#6E6E76;margin-top:.5mm}
+.c{border-radius:2.5mm;padding:3mm 4mm;background:#F5F5F2;border-top:1.2mm solid #F1E02E}.c.hero{background:#16161A;color:#fff}
+.k{font-size:7pt;color:#6E6E76;text-transform:uppercase;letter-spacing:.5px;font-weight:700}.v{font-size:18pt;font-weight:800;margin-top:.8mm}.d{font-size:7.5pt;color:#6E6E76}
 .hero .k,.hero .d{color:#B8B8BC}.hero .v{color:#F1E02E}
-h2{font-size:11.5pt;font-weight:800;margin:7mm 0 2.5mm;display:flex;align-items:center;gap:2.5mm}
-h2 span{background:#F1E02E;color:#16161A;font-size:7.5pt;padding:.8mm 2.5mm;border-radius:10mm;font-weight:700}
+h2{font-size:11pt;font-weight:800;margin:5.5mm 0 2.5mm;display:flex;align-items:center;gap:2.5mm}
+h2 span{background:#F1E02E;font-size:7.3pt;padding:.8mm 2.5mm;border-radius:10mm;font-weight:700}
 .hb{display:grid;grid-template-columns:1fr 1fr;gap:4mm}.hc{background:#F5F5F2;border-radius:2.5mm;padding:3mm 4mm}.hc b{font-size:8.5pt}.hc small{color:#6E6E76;font-size:7pt;margin-left:2mm}
-.hbars{display:flex;align-items:flex-end;gap:1mm;height:24mm;margin-top:2mm}.hbars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.hbars{display:flex;align-items:flex-end;gap:1mm;height:22mm;margin-top:2mm}.hbars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
 .hbars i{display:block;width:80%;background:#16161A;border-radius:1mm 1mm 0 0;min-height:.5mm}.hbars i.pk{background:#DB3332}.hbars em{font-style:normal;font-size:6pt;color:#444}.hbars s{text-decoration:none;font-size:6pt;color:#888;margin-top:.6mm}
-table{width:100%;border-collapse:separate;border-spacing:0;font-size:8.8pt;border-radius:2mm;overflow:hidden}
-th{text-align:left;font-size:7.3pt;color:#F1E02E;background:#16161A;text-transform:uppercase;letter-spacing:.4px;padding:2mm 2.5mm;font-weight:700}
-td{padding:1.5mm 2.5mm;border-bottom:1px solid #EDEDE8}
-tr:nth-child(odd) td{background:#FAFAF7}
-tr:nth-child(2) td{background:#FFF8C4;font-weight:700}
-th.n,td.n{text-align:right;font-variant-numeric:tabular-nums}
-td.m{font-family:Consolas,monospace;font-size:7.6pt;color:#6E6E76} td.b{font-weight:800}
-tr.t td{font-weight:800;background:#F1E02E!important;border:none}
-tr{page-break-inside:avoid}
-.note{margin:6mm 13mm 0;font-size:7.6pt;line-height:1.5;color:#6E6E76;border-top:1px solid #E2E2DE;padding-top:2.5mm}
-.foot{margin:3mm 13mm 6mm;font-size:7.3pt;color:#9A9AA0;display:flex;justify-content:space-between}
+.tops{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm}
+.tp{border:1px solid #E6E6E0;border-radius:2.5mm;overflow:hidden;display:flex;flex-direction:column}.tsub{margin-top:auto}.th{background:#16161A;color:#F1E02E;font-weight:800;font-size:9pt;padding:2mm 3mm;display:flex;justify-content:space-between;align-items:center}.th span{color:#B8B8BC;font-weight:400;font-size:7pt}
+.tr{display:flex;align-items:center;gap:2mm;padding:1.6mm 3mm;border-bottom:1px solid #F0F0EA;font-size:8.6pt}.tr i{font-style:normal;width:5mm;text-align:center;color:#6E6E76}.tr b{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tr em{font-style:normal;font-weight:800}
+.tr.f{background:#FFF8C4}.more{font-size:7pt;color:#6E6E76;padding:1.2mm 3mm;text-align:right}.tsub{background:#F1E02E;font-weight:800;font-size:8pt;padding:1.8mm 3mm}
+.disp{display:flex;flex-wrap:wrap;gap:1.5mm}.disp span{background:#F5F5F2;border-radius:10mm;padding:1mm 3mm;font-size:7.8pt}.disp span b{margin-left:1mm}
+.foot{margin:0 13mm 6mm;font-size:7pt;color:#9A9AA0;display:flex;justify-content:space-between;border-top:1px solid #E2E2DE;padding-top:2mm}
 .printbar{position:fixed;top:10px;right:10px;z-index:5}.printbar button{background:#16161A;color:#F1E02E;border:0;border-radius:8px;padding:10px 16px;font:bold 14px Arial;cursor:pointer}
 @media print{.printbar{display:none}}
 </style></head><body>
 <div class="printbar"><button onclick="print()">Print / Save PDF</button></div>
-<div class="page" style="width:210mm;min-height:297mm;background:#fff">
+<div class="page">
 <div class="band"><div><h1>Outbound Shift Summary</h1><div class="s">CAIID01 Ambient · ${esc((so && so.date) || (st && st.date) || '')} · ${esc(period)}</div></div><img src="${LOGO}"></div>
 <div class="strip"><span>Prepared by <b>${esc(MANAGER_NAME)}</b> · Team Lead</span><span>noon minutes · Outbound</span></div>
 <div class="body">
 <div class="g">
 ${card('Sortation · done', fmt(soT), `units · ${fmt(soTotes)} totes · ${soJobs} jobs`, true)}
+${card('Staging · done', fmt(stTotes), `totes · ${fmt(stQty)} units`, true)}
+${card('QC · done', fmt(qcQty), `units · ${fmt(qcTotes)} totes · ${qcIss} issues`, true)}
 ${card('Sortation · remaining', rem ? fmt(rem.qty) : '—', rem ? `units · pending ${fmt(rem.pend)} · in progress ${fmt(rem.prog)}` : 'live snapshot')}
-${card('Staging · done', fmt(stTotes), `totes · ${fmt(stQty)} units · ${gp.length} associates`, true)}
 ${card('Staging · remaining', st ? st.penTotes : '—', st ? `totes · ${st.penQty} units · ${st.penDs} DS` : 'live snapshot')}
-${card('QC · done', fmt(qcQty), `units · ${fmt(qcTotes)} totes · ${qp.length} associates${qcInfo && qcInfo.pct ? ' · ' + esc(qcInfo.pct) + ' complete' : ''}`, true)}
 ${card('Pending dispatch', disp ? fmt(dispQty) : '—', disp ? `units · ${fmt(dispPallets)} pallets · ${dispRows.length} branches` : 'live snapshot')}
 </div>
 ${hourlyBlock(so, stT)}
-<h2>Sortation productivity <span>${sp.length} sorters</span></h2>
-<table><tr><th class="n">#</th><th>Name</th><th>ID</th><th class="n">Jobs</th><th class="n">Totes</th><th class="n">Units</th><th class="n">Share</th></tr>
-${sRows || '<tr><td colspan="7">No data</td></tr>'}
-<tr class="t"><td></td><td colspan="2">Total</td><td class="n">${soJobs}</td><td class="n">${fmt(soTotes)}</td><td class="n">${fmt(soT)}</td><td class="n">100%</td></tr></table>
-<h2>Staging productivity <span>${gp.length} associates</span></h2>
-<table><tr><th class="n">#</th><th>Name</th><th>ID</th><th class="n">Totes</th><th class="n">Units</th><th class="n">Dark stores</th><th class="n">Share</th></tr>
-${gRows || '<tr><td colspan="7">No data</td></tr>'}
-<tr class="t"><td></td><td colspan="2">Total</td><td class="n">${fmt(stTotes)}</td><td class="n">${fmt(stQty)}</td><td></td><td class="n">100%</td></tr></table>
-<h2>QC productivity <span>${qp.length} associates · ${fmt(qcTotes)} totes</span></h2>
-<table><tr><th class="n">#</th><th>Name</th><th>ID</th><th class="n">Totes</th><th class="n">Units</th><th class="n">Missing</th><th class="n">Excess</th><th class="n">Damaged</th><th class="n">Share</th></tr>
-${qRows || '<tr><td colspan="9">No data</td></tr>'}
-<tr class="t"><td></td><td colspan="2">Total</td><td class="n">${fmt(qcTotes)}</td><td class="n">${fmt(qcQty)}</td><td class="n">${qcMis}</td><td class="n">${qcExc}</td><td class="n">${qcDmg}</td><td class="n">100%</td></tr></table>
-<h2>Pending dispatch by branch <span>${dispRows.length} branches · ${fmt(dispPallets)} pallets</span></h2>
-<table><tr><th>Code</th><th>Branch</th><th class="n">Pallets</th><th class="n">Totes</th><th class="n">Qty</th></tr>
-${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.ds] || r.ds)}</td><td class="n b">${r.p}</td><td class="n">${fmt(r.t)}</td><td class="n b">${fmt(r.q)}</td></tr>`).join('') || '<tr><td colspan="5">No data</td></tr>'}
-<tr class="t"><td></td><td>Total</td><td class="n">${fmt(dispPallets)}</td><td class="n">${fmt(dispTotes)}</td><td class="n">${fmt(dispQty)}</td></tr></table>
+<h2>Top performers <span>top 5 per process</span></h2>
+<div class="tops">
+${top5('🏆 Sortation', sp, (p) => p.units, 'units', `Total ${fmt(soT)} units`)}
+${top5('📦 Staging', gp, (p) => p.totes, 'totes', `Total ${fmt(stTotes)} totes`)}
+${top5('🔍 QC', qp, (p) => p.qty, 'units', `Total ${fmt(qcQty)} units · ${qcIss} issues`)}
 </div>
-<div class="note">Period: ${esc(period)}. Sortation units counted from each job's Picking Container (Minutes Central › Sorting). Staging from the Staging export${st && st.at ? ' (read ' + esc(st.at) + ')' : ''}. QC from the QC export (Tote QC Details, completed totes, by QC start time). "Remaining" and "Pending dispatch" are live snapshots and are not time-filtered${disp && disp.at ? ' (dispatch read ' + esc(disp.at) + ')' : ''}. Team lead excluded from rankings.</div>
-<div class="foot"><span>CAIID01 · Outbound</span><span>Generated ${esc(new Date().toLocaleString('en-GB'))}</span></div>
+${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · ${fmt(dispPallets)} pallets</span></h2>
+<div class="disp">${dispRows.slice(0, 18).map((r) => `<span>${esc(DS_NAMES[r.ds] || r.ds)}<b>${r.p}p · ${fmt(r.q)}</b></span>`).join('')}${dispRows.length > 18 ? `<span>+${dispRows.length - 18} more</span>` : ''}</div>` : ''}
+</div>
+<div class="foot"><span>${esc(period)} · Team lead excluded · Remaining & dispatch are live snapshots</span><span>Generated ${esc(new Date().toLocaleString('en-GB'))}</span></div>
+</div></body></html>`;
+  }
+
+  function qcHeroesHtml(qcT, label, date) {
+    const people = qcAgg(qcT);
+    const Q = people.reduce((a, p) => a + p.qty, 0), TO = people.reduce((a, p) => a + p.totes, 0);
+    const iss = (p) => p.mis + p.exc + p.dmg, ISS = people.reduce((a, p) => a + iss(p), 0);
+    const top = people[0] ? people[0].qty : 1;
+    const short = (n) => String(n || '').split(' ').slice(0, 2).join(' ');
+    const mostTotes = [...people].sort((a, b) => b.totes - a.totes)[0];
+    const sharp = [...people].sort((a, b) => iss(b) - iss(a))[0];
+    const at = new Date().toLocaleString('en-GB');
+    const medals = ['🥇', '🥈', '🥉'], titles = ['QC champion', '2nd place', '3rd place'];
+    const pod = (i) => { const p = people[i]; if (!p) return '<div class="pod"></div>';
+      return `<div class="pod pod${i + 1}"><div class="medal">${medals[i]}</div><div class="pt">${titles[i]}</div><div class="pn" dir="ltr">${esc(short(p.name))}</div><div class="pid" dir="ltr">${esc(p.id)}</div>
+        <div class="pq" dir="ltr">${fmt(p.qty)}</div><div class="pu">units · ${p.totes} totes</div><div class="step"><span dir="ltr">#${i + 1}</span></div></div>`; };
+    const rows = people.map((p, i) => `<div class="row ${i === 0 ? 'first' : ''}"><div class="rk" dir="ltr">${i + 1}</div>
+      <div class="who"><div class="nm" dir="ltr">${esc(p.name)}</div><div class="meta"><span dir="ltr">${esc(p.id)}</span> · ${p.totes} totes${iss(p) ? ` · <b style="color:#DB3332">caught ${iss(p)}</b> (missing ${p.mis} · excess ${p.exc} · damaged ${p.dmg})` : ''}</div></div>
+      <div class="barcol"><div class="bar"><div class="fill" style="width:${(p.qty / top * 100).toFixed(1)}%"></div></div><div class="share">${(p.qty / (Q || 1) * 100).toFixed(0)}% of QC work</div></div>
+      <div class="qty" dir="ltr">${fmt(p.qty)}</div></div>`).join('');
+    return `<!DOCTYPE html><html lang="en" dir="ltr"><head><meta charset="utf-8"><title>QC Heroes ${esc(date)}</title><style>${HEROES_CSS}</style></head><body>
+<div class="printbar"><button onclick="print()">🖨️ Print / Save PDF</button></div>
+<div class="page">
+  <div class="hero"><div class="top"><img class="logo" src="${LOGO}"><div class="date"><span class="pill">CAIID01 · ${esc(label)}</span><br><span dir="ltr">${esc(date)}</span></div></div>
+    <h1>QC <span class="hl">Heroes</span> 🔍</h1><div class="sub">Every tote checked = every order right</div></div>
+  <div class="kpis">
+    <div class="kpi red"><div class="kl">Units checked</div><div class="kv">${fmt(Q)}</div></div>
+    <div class="kpi"><div class="kl">Totes checked</div><div class="kv">${fmt(TO)}</div></div>
+    <div class="kpi"><div class="kl">Issues caught</div><div class="kv">${ISS}</div></div>
+    <div class="kpi"><div class="kl">Heroes on the line</div><div class="kv">${people.length}</div></div>
+  </div>
+  <div class="podium">${pod(1)}${pod(0)}${pod(2)}</div><div class="base"></div>
+  <div class="sec">⚡ Shift highlights</div>
+  <div class="hls">
+    <div class="hl1"><div class="hk">Most totes checked</div><div class="hv">${mostTotes ? mostTotes.totes : 0}</div><div class="hn" dir="ltr">${mostTotes ? esc(short(mostTotes.name)) : ''}</div></div>
+    <div class="hl1"><div class="hk">Sharpest eye (issues caught)</div><div class="hv">${sharp ? iss(sharp) : 0}</div><div class="hn" dir="ltr">${sharp && iss(sharp) ? esc(short(sharp.name)) : '—'}</div></div>
+    <div class="hl1 star"><div class="hk">Avg units per tote</div><div class="hv">${TO ? (Q / TO).toFixed(1) : 0}</div><div class="hn">${fmt(TO)} totes</div></div>
+  </div>
+  <div class="cta"><div class="em">🎯</div><div><div class="t1">A missing item caught at QC = a happy customer</div><div class="t2">Thank you, team 💪 Who makes the podium next shift?</div></div></div>
+  <div class="foot"><span>Page 1 — full ranking on the next page</span><span dir="ltr">Generated ${esc(at)}</span></div>
+</div>
+<div class="page">
+  <div class="hero2"><img src="${LOGO}" style="height:15mm;border-radius:2mm"><div><div class="h2t">🔍 Full QC ranking</div><div class="h2s">Completed totes in Tote QC Details · ${esc(label)}</div></div></div>
+  <div class="board">${rows || '<div class="row"><div class="who">No QC data</div></div>'}</div>
+  <div class="foot" style="margin-top:auto"><span>Source: Minutes Central (Tote QC) + CAIID01 Attendance sheet</span><span dir="ltr">Generated ${esc(at)}</span></div>
 </div></body></html>`;
   }
 
