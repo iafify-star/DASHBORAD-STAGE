@@ -471,10 +471,19 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     for (const t of (qcT || [])) { const a = (by[t.login] ||= { login: t.login, totes: 0, qty: 0, mis: 0, exc: 0, dmg: 0 }); a.totes++; a.qty += t.qty; a.mis += t.missing; a.exc += t.excess; a.dmg += t.damaged; }
     return Object.values(by).filter((p) => !EXTRA_NAMES[String(p.login || '').slice(0, 8).toUpperCase()]).map((a) => ({ ...a, ...nameFor(a.login) })).sort((x, y) => y.qty - x.qty || y.totes - x.totes);
   }
+  // ساعة بساعة في ملخص المدير: قطع السورتيشن (بوقت القفل) وتوتس الاستيدج
+  function hourlyBlock(so, stT) {
+    const H = (items) => { const by = {}; for (const [hm, v] of items) { const h = String(hm || '').slice(0, 2); if (/^\d\d$/.test(h)) by[h] = (by[h] || 0) + v; } const ks = Object.keys(by).sort(); if (!ks.length) return []; const out = []; for (let h = +ks[0]; h <= +ks[ks.length - 1]; h++) { const k = String(h).padStart(2, '0'); out.push([k, by[k] || 0]); } return out; };
+    const chart = (title, unit, pts) => { if (!pts.length) return ''; const mx = Math.max(...pts.map((p) => p[1]), 1), pk = pts.reduce((a, p) => (p[1] > a[1] ? p : a), pts[0]);
+      return `<div class="hc"><b>${title}</b><small>peak ${pk[0]}:00 · ${fmt(pk[1])} ${unit}</small><div class="hbars">${pts.map(([h, v]) => `<div><em>${v ? fmt(v) : ''}</em><i class="${h === pk[0] ? 'pk' : ''}" style="height:${(v / mx * 100).toFixed(0)}%"></i><s>${h}</s></div>`).join('')}</div></div>`; };
+    const a = chart('Sortation units per hour', 'units', H(((so && so.jobs) || []).map((j) => [j.done, j.units])));
+    const b = chart('Staging totes per hour', 'totes', H((stT || []).map((t) => [t.hm || String(t.at || '').slice(11, 16), 1])));
+    return a || b ? `<h2>Hour by hour <span>output</span></h2><div class="hb">${a}${b}</div>` : '';
+  }
   function managerHtml(st, so, stT, label, rem, disp, qcT, qcInfo) {
     const qp = qcAgg(qcT);
     const qcQty = qp.reduce((a, p) => a + p.qty, 0), qcTotes = qp.reduce((a, p) => a + p.totes, 0), qcMis = qp.reduce((a, p) => a + p.mis, 0), qcExc = qp.reduce((a, p) => a + p.exc, 0), qcDmg = qp.reduce((a, p) => a + p.dmg, 0);
-    const qRows = qp.map((p, i) => `<tr><td class="n">${i + 1}</td><td>${esc(p.name)}</td><td class="m">${esc(p.id)}</td><td class="n">${fmt(p.totes)}</td><td class="n b">${fmt(p.qty)}</td><td class="n">${p.mis || ''}</td><td class="n">${p.exc || ''}</td><td class="n">${p.dmg || ''}</td><td class="n">${qcQty ? (p.qty / qcQty * 100).toFixed(0) + '%' : ''}</td></tr>`).join('');
+    const qRows = qp.map((p, i) => `<tr><td class="n">${i < 3 ? ['🥇','🥈','🥉'][i] : i + 1}</td><td>${esc(p.name)}</td><td class="m">${esc(p.id)}</td><td class="n">${fmt(p.totes)}</td><td class="n b">${fmt(p.qty)}</td><td class="n">${p.mis || ''}</td><td class="n">${p.exc || ''}</td><td class="n">${p.dmg || ''}</td><td class="n">${qcQty ? (p.qty / qcQty * 100).toFixed(0) + '%' : ''}</td></tr>`).join('');
     const dby = {};
     for (const r of ((disp && disp.pallets) || [])) { const a = (dby[r[1]] ||= { ds: r[1], p: 0, q: 0, t: 0 }); a.p++; a.q += +r[3] || 0; a.t += +r[4] || 0; }
     const dispRows = Object.values(dby).sort((x, y) => y.q - x.q);
@@ -488,8 +497,8 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     for (const t of stT) { const a = (by[t.login] ||= { login: t.login, totes: 0, qty: 0, ds: new Set() }); a.totes++; a.qty += t.qty; a.ds.add(t.ds); }
     const gp = Object.values(by).filter((p) => !isLead(p.login)).map((a) => ({ ...a, ...nameFor(a.login) })).sort((x, y) => y.totes - x.totes || y.qty - x.qty);
     const stTotes = gp.reduce((a, p) => a + p.totes, 0), stQty = gp.reduce((a, p) => a + p.qty, 0);
-    const sRows = sp.map((p, i) => `<tr><td class="n">${i + 1}</td><td>${esc(p.name)}</td><td class="m">${esc(p.id)}</td><td class="n">${p.jobs.length}</td><td class="n">${fmt(p.totes)}</td><td class="n b">${fmt(p.units)}</td><td class="n">${soT ? (p.units / soT * 100).toFixed(0) + '%' : ''}</td></tr>`).join('');
-    const gRows = gp.map((p, i) => `<tr><td class="n">${i + 1}</td><td>${esc(p.name)}</td><td class="m">${esc(p.id)}</td><td class="n b">${fmt(p.totes)}</td><td class="n">${fmt(p.qty)}</td><td class="n">${p.ds.size}</td><td class="n">${stTotes ? (p.totes / stTotes * 100).toFixed(0) + '%' : ''}</td></tr>`).join('');
+    const sRows = sp.map((p, i) => `<tr><td class="n">${i < 3 ? ['🥇','🥈','🥉'][i] : i + 1}</td><td>${esc(p.name)}</td><td class="m">${esc(p.id)}</td><td class="n">${p.jobs.length}</td><td class="n">${fmt(p.totes)}</td><td class="n b">${fmt(p.units)}</td><td class="n">${soT ? (p.units / soT * 100).toFixed(0) + '%' : ''}</td></tr>`).join('');
+    const gRows = gp.map((p, i) => `<tr><td class="n">${i < 3 ? ['🥇','🥈','🥉'][i] : i + 1}</td><td>${esc(p.name)}</td><td class="m">${esc(p.id)}</td><td class="n b">${fmt(p.totes)}</td><td class="n">${fmt(p.qty)}</td><td class="n">${p.ds.size}</td><td class="n">${stTotes ? (p.totes / stTotes * 100).toFixed(0) + '%' : ''}</td></tr>`).join('');
     const period = label || (so && so.shiftLabel) || '';
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>CAIID01 Shift Summary ${esc((st && st.date) || '')}</title><style>
 @page{size:A4;margin:0}*{box-sizing:border-box;margin:0;padding:0}
@@ -510,6 +519,9 @@ body{font-family:'Segoe UI',Arial,sans-serif;color:#16161A;font-size:9.3pt;-webk
 .hero .k,.hero .d{color:#B8B8BC}.hero .v{color:#F1E02E}
 h2{font-size:11.5pt;font-weight:800;margin:7mm 0 2.5mm;display:flex;align-items:center;gap:2.5mm}
 h2 span{background:#F1E02E;color:#16161A;font-size:7.5pt;padding:.8mm 2.5mm;border-radius:10mm;font-weight:700}
+.hb{display:grid;grid-template-columns:1fr 1fr;gap:4mm}.hc{background:#F5F5F2;border-radius:2.5mm;padding:3mm 4mm}.hc b{font-size:8.5pt}.hc small{color:#6E6E76;font-size:7pt;margin-left:2mm}
+.hbars{display:flex;align-items:flex-end;gap:1mm;height:24mm;margin-top:2mm}.hbars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.hbars i{display:block;width:80%;background:#16161A;border-radius:1mm 1mm 0 0;min-height:.5mm}.hbars i.pk{background:#DB3332}.hbars em{font-style:normal;font-size:6pt;color:#444}.hbars s{text-decoration:none;font-size:6pt;color:#888;margin-top:.6mm}
 table{width:100%;border-collapse:separate;border-spacing:0;font-size:8.8pt;border-radius:2mm;overflow:hidden}
 th{text-align:left;font-size:7.3pt;color:#F1E02E;background:#16161A;text-transform:uppercase;letter-spacing:.4px;padding:2mm 2.5mm;font-weight:700}
 td{padding:1.5mm 2.5mm;border-bottom:1px solid #EDEDE8}
@@ -537,6 +549,7 @@ ${card('Staging · remaining', st ? st.penTotes : '—', st ? `totes · ${st.pen
 ${card('QC · done', fmt(qcQty), `units · ${fmt(qcTotes)} totes · ${qp.length} associates${qcInfo && qcInfo.pct ? ' · ' + esc(qcInfo.pct) + ' complete' : ''}`, true)}
 ${card('Pending dispatch', disp ? fmt(dispQty) : '—', disp ? `units · ${fmt(dispPallets)} pallets · ${dispRows.length} branches` : 'live snapshot')}
 </div>
+${hourlyBlock(so, stT)}
 <h2>Sortation productivity <span>${sp.length} sorters</span></h2>
 <table><tr><th class="n">#</th><th>Name</th><th>ID</th><th class="n">Jobs</th><th class="n">Totes</th><th class="n">Units</th><th class="n">Share</th></tr>
 ${sRows || '<tr><td colspan="7">No data</td></tr>'}
@@ -1142,7 +1155,8 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     const empty = '<tr><td colspan="6" class="empty">No data for this period</td></tr>';
     const sRows = sp.map((p, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(p.name)}</b><div class="id">${esc(p.id)}</div></td><td class="n">${p.jobs.length}</td><td class="n">${fmt(p.totes)}</td><td class="n big">${fmt(p.units)}</td><td>${bar(p.units, sp[0] && sp[0].units)}</td></tr>`).join('') || empty;
     const gRows = gp.filter((p) => !EXTRA_NAMES[p.login.slice(0, 8).toUpperCase()]).map((p, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(p.name)}</b><div class="id">${esc(p.id)}</div></td><td class="n big">${fmt(p.totes)}</td><td class="n">${fmt(p.qty)}</td><td class="n">${p.ds.size}</td><td>${bar(p.totes, gp[0] && gp[0].totes)}</td></tr>`).join('') || empty;
-    const kpi = (k, v, d, cls = '') => `<div class="kpi ${cls}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
+    const KIC = [[/^Picking/, '🛒'], [/^Sortation/, '🏆'], [/^Staging/, '📦'], [/^QC/, '🔍'], [/Dispatch/, '🚚']];
+    const kpi = (k, v, d, cls = '') => `<div class="kpi ${cls}"><span class="kic">${(KIC.find(([re]) => re.test(k)) || [, '•'])[1]}</span><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
     const ALR = computeAlerts({ stT, sf, qcT, key, date: selDate, label: shiftLabel(key) });
     notifyNew(ALR);
     const pkT = (DATA.pick || []).filter((j) => !/progress/i.test(j.status) && j.cl && (!selDate || j.cr.slice(0, 10) === selDate) && inShift(j.cl.slice(11, 16), key));
@@ -1196,6 +1210,8 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       </main>`;
     $('sh').onchange = () => { LS('dash_shift', $('sh').value); render(); };
     if ($('ot')) $('ot').onchange = () => { LS('dash_ot', $('ot').value); render(); };
+    // 🥇🥈🥉 لأول 3 في أي جدول ترتيب
+    document.querySelectorAll('#app table').forEach((t) => { const th = t.querySelector('th'); if (!th || th.textContent.trim() !== '#') return; t.querySelectorAll('tr').forEach((tr) => { const td = tr.querySelector('td.n'); if (td && tr.firstElementChild === td && /^[123]$/.test(td.textContent.trim())) { td.textContent = ['🥇', '🥈', '🥉'][+td.textContent.trim() - 1]; td.classList.add('medal'); } }); });
     tickFresh(); showLive(); translatePage();
     document.querySelectorAll('.al[data-go]').forEach((e) => (e.onclick = () => { LS('dash_tab', e.dataset.go); render(); window.scrollTo(0, 0); }));
     $('acfg').onclick = alertSettings;

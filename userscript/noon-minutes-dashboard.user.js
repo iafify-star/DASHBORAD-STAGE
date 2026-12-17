@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      4.9
+// @version      5.0
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @match        https://dashborad-stage.iafify.workers.dev/*
@@ -91,27 +91,57 @@
 
   /* ===================== لوحة التحكم ===================== */
   const panel = document.createElement('div');
-  panel.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:999999;background:#16161A;color:#fff;border-radius:12px;padding:10px 12px;font:13px Tahoma,Segoe UI,sans-serif;direction:rtl;box-shadow:0 6px 24px rgba(0,0,0,.3);min-width:230px';
+  panel.id = 'nmp';
+  const css = document.createElement('style');
+  css.textContent = `
+#nmp{position:fixed;left:16px;bottom:16px;z-index:999999;direction:rtl;font:13px 'Segoe UI',Tahoma,sans-serif;color:#fff}
+#nmp .card{width:260px;background:linear-gradient(160deg,#1d1e24,#121317);border:1px solid #2c2d35;border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,.35);padding:12px}
+#nmp .hd{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+#nmp .hd img{height:30px;border-radius:7px;background:#F1E02E}
+#nmp .hd b{font-size:14px;display:block}#nmp .hd small{font-size:11px;color:#9a9aa6}
+#nmp .x{margin-right:auto;background:#2a2b33;border:0;color:#bbb;width:26px;height:26px;border-radius:8px;cursor:pointer;font-size:14px}
+#nmp button.main{width:100%;border:0;border-radius:12px;padding:11px;font:700 14px 'Segoe UI',Tahoma;cursor:pointer;background:#F1E02E;color:#16161A;box-shadow:0 3px 0 #b9ab00}
+#nmp button.main:active{transform:translateY(2px);box-shadow:0 1px 0 #b9ab00}#nmp button.main:disabled{opacity:.75;cursor:wait}
+#nmp button.sec{width:100%;border:0;border-radius:10px;padding:8px;font:600 12.5px 'Segoe UI',Tahoma;cursor:pointer;background:#2a2b33;color:#fff}
+#nmp .steps{display:flex;gap:4px;margin:10px 0 6px}#nmp .steps span{flex:1;text-align:center;font-size:10px;color:#777;padding-top:6px;border-top:3px solid #2e2f37;transition:all .3s}
+#nmp .steps span.on{color:#F1E02E;border-color:#F1E02E}#nmp .steps span.ok{color:#3DD68C;border-color:#3DD68C}#nmp .steps span.bad{color:#FF6B6B;border-color:#FF6B6B}
+#nmp .st{font-size:12px;color:#F1E02E;min-height:16px;margin-top:4px}
+#nmp .auto{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:#bbb}
+#nmp .seg{display:flex;background:#24252c;border-radius:9px;padding:2px;margin-right:auto}#nmp .seg button{border:0;background:transparent;color:#aaa;font:600 11.5px Tahoma;padding:5px 8px;border-radius:7px;cursor:pointer}
+#nmp .seg button.on{background:#F1E02E;color:#16161A}
+#nmp .nx{font-size:11px;color:#8a8a96;margin-top:4px;min-height:14px}
+#nmp .more{margin-top:8px;font-size:11px;color:#777;cursor:pointer}#nmp .more:hover{color:#ddd}
+#nmp .fab{display:none;width:54px;height:54px;border-radius:50%;background:#16161A;border:2px solid #F1E02E;box-shadow:0 8px 24px rgba(0,0,0,.35);cursor:pointer;position:relative;align-items:center;justify-content:center}
+#nmp .fab img{width:34px;border-radius:6px;background:#F1E02E}#nmp .fab i{position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#3DD68C;border:2px solid #16161A}
+#nmp.min .card{display:none}#nmp.min .fab{display:flex}#nmp.busy .fab i{background:#F1E02E;animation:nmpb 1s infinite}
+@keyframes nmpb{50%{opacity:.3}}
+#nmp select,#nmp input{background:#24252c;color:#fff;border:1px solid #33343c}`;
+  document.head.appendChild(css);
   panel.innerHTML = `
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
-      <img src="${LOGO}" style="height:26px;border-radius:4px"><b>تقارير CAIID01</b>
-      <span id="nm-min" style="margin-right:auto;cursor:pointer;opacity:.7">—</span>
-    </div>
+    <div class="fab" id="nm-fab" title="CAIID01"><img src="${LOGO}"><i></i></div>
+    <div class="card">
+    <div class="hd"><img src="${LOGO}"><div><b>CAIID01</b><small id="nm-last">آخر تحديث: ${esc(GM_getValue('lastRefresh', '—'))}</small></div><button class="x" id="nm-min" title="صغّر">—</button></div>
     <div id="nm-body">
       <div id="nm-btns" style="display:flex;flex-direction:column;gap:6px"></div>
-      <div id="nm-status" style="margin-top:8px;font-size:12px;color:#F1E02E;min-height:16px"></div>
-      <div id="nm-moretg" style="margin-top:6px;font-size:11px;opacity:.6;cursor:pointer">⋯ أدوات تانية</div>
+      <div class="steps" id="nm-steps"><span>سورت</span><span>استيدج</span><span>ديسباتش</span><span>QC</span><span>بيك</span></div>
+      <div id="nm-status" class="st"></div>
+      <div class="auto">⏱️ تلقائي<div class="seg" id="nm-seg"></div></div>
+      <div class="nx" id="nm-auto"></div>
+      <div class="more" id="nm-moretg">⋯ أدوات تانية</div>
       <div id="nm-more" style="display:none;margin-top:6px">
-        <select id="nm-shift" style="width:100%;margin-bottom:6px;border-radius:6px;padding:5px;font:12px Tahoma"></select>
+        <select id="nm-shift" style="width:100%;margin-bottom:6px;border-radius:8px;padding:6px;font:12px Tahoma"></select>
         <div id="nm-custom" style="display:none;gap:4px;margin-bottom:6px;align-items:center;font-size:12px">من <input id="nm-from" type="time" style="border-radius:6px;padding:3px"> لـ <input id="nm-to" type="time" style="border-radius:6px;padding:3px"></div>
         <div id="nm-more-btns" style="display:flex;flex-direction:column;gap:6px"></div>
       </div>
-    </div>`;
+    </div></div>`;
   document.body.appendChild(panel);
-  panel.querySelector('#nm-min').onclick = () => {
-    const b = panel.querySelector('#nm-body');
-    b.style.display = b.style.display === 'none' ? '' : 'none';
-  };
+  if (GM_getValue('panelMin', false)) panel.classList.add('min');
+  panel.querySelector('#nm-min').onclick = () => { panel.classList.add('min'); GM_setValue('panelMin', true); };
+  panel.querySelector('#nm-fab').onclick = () => { panel.classList.remove('min'); GM_setValue('panelMin', false); };
+  // شريط الخطوات: n = الخطوة الشغالة (اللي قبلها خلصت)، bad = اللي وقعت
+  function setSteps(n, bad) {
+    panel.querySelectorAll('#nm-steps span').forEach((e, k) => { e.className = (bad || []).includes(k + 1) ? 'bad' : k + 1 < n ? 'ok' : k + 1 === n ? 'on' : ''; });
+  }
   const status = (m) => (panel.querySelector('#nm-status').textContent = m);
   panel.querySelector('#nm-moretg').onclick = () => { const m = panel.querySelector('#nm-more'); m.style.display = m.style.display === 'none' ? '' : 'none'; };
   let BTN_TARGET = '#nm-btns';
@@ -136,7 +166,7 @@
   function addBtn(label, fn, primary) {
     const b = document.createElement('button');
     b.textContent = label;
-    b.style.cssText = `border:0;border-radius:8px;padding:7px 10px;cursor:pointer;font:bold 13px Tahoma,sans-serif;${primary ? 'background:#F1E02E;color:#16161A' : 'background:#33333a;color:#fff'}`;
+    b.className = BTN_TARGET === '#nm-btns' && primary ? 'main' : 'sec';
     b.onclick = async () => {
       b.disabled = true;
       try { await fn(); } catch (e) { console.error(e); status('حصل خطأ: ' + e.message); }
@@ -877,7 +907,12 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const N = (n) => Number(n || 0).toLocaleString('en-US');
     const human = new Date(date + 'T12:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
     const errs = [];
-    const step = (i, name) => { status(`⏳ بيحدّث في الخلفية... (${i}/5 ${name})`); GM_setValue('pushStage', `${i}/5 ${name}|` + Date.now()); };
+    const AR_STEP = { Sortation: 'السورتيشن', Staging: 'الاستيدج', Dispatch: 'الديسباتش', QC: 'الـ QC', Picking: 'البيكينج' };
+    const mainBtn = panel.querySelector('#nm-btns button.main');
+    if (mainBtn) { mainBtn.disabled = true; mainBtn.textContent = '⏳ بيحدّث...'; }
+    panel.classList.add('busy');
+    const badSteps = [];
+    const step = (i, name) => { setSteps(i, badSteps); status(`بيقرا ${AR_STEP[name] || name}... (${i}/5)`); GM_setValue('pushStage', `${i}/5 ${name}|` + Date.now()); };
     try {
       step(1, 'Sortation');
       try {
@@ -885,14 +920,14 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
         const { jobs, open } = parseSortCsv(csv);
         const c = (k) => (sm && sm[k] ? [N(sm[k].qty), String(sm[k].container_count || 0)] : null);
         GM_setValue('lastSort', { at: now(), date: human, dateIso: date, cards: { date: human, pending: c('pending'), inprog: c('in_progress'), completed: c('completed') }, jobs, open, source: 'api' });
-      } catch (e) { console.warn(e); errs.push('السورتيشن'); }
+      } catch (e) { console.warn(e); errs.push('السورتيشن'); badSteps.push(1); }
       step(2, 'Staging');
       try {
         const [csv, ss] = await Promise.all([P('export-staging-report', base, true), P('staging-summary', base)]);
         const r = ss.pending_release || {}, pn = ss.pending_staging || {};
         GM_setValue('lastStage', { date: human, relQty: N(r.total_qty), relDs: String(r.darkstore_count || 0), relTotes: N(r.tote_count), penQty: N(pn.total_qty), penDs: String(pn.darkstore_count || 0), penTotes: N(pn.tote_count), at: now() });
         GM_setValue('lastStageTotes', { at: now(), rows: parseStagingCsv(csv).map((t) => [t.login, t.qty, t.ds, t.at, t.loc, t.tote]) });
-      } catch (e) { console.warn(e); errs.push('الاستيدج'); }
+      } catch (e) { console.warn(e); errs.push('الاستيدج'); badSteps.push(2); }
       step(3, 'Dispatch');
       try {
         const [csv, ov] = await Promise.all([P('export-pending-dispatch-view', base, true), P('dispatch-overview', base).catch(() => null)]);
@@ -900,16 +935,21 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
         const pr = ov && ov.pending_release;
         GM_setValue('lastDispatch', { at: now(), pallets, readyQty: pr ? N(pr.total_qty) : '', readyDs: pr ? String(pr.ds_count || '') : '' });
         try { await enrichReleases(pallets); } catch (e) { console.warn('releases', e); }
-      } catch (e) { console.warn(e); errs.push('الديسباتش'); }
+      } catch (e) { console.warn(e); errs.push('الديسباتش'); badSteps.push(3); }
       step(4, 'QC');
-      try { await fetchQcApi(date); } catch (e) { console.warn(e); errs.push('الـ QC'); }
+      try { await fetchQcApi(date); } catch (e) { console.warn(e); errs.push('الـ QC'); badSteps.push(4); }
       step(5, 'Picking');
-      try { await fetchPicking(date); } catch (e) { console.warn(e); errs.push('البيكينج'); }
+      try { await fetchPicking(date); } catch (e) { console.warn(e); errs.push('البيكينج'); badSteps.push(5); }
       GM_setValue('lastRefresh', now());
       if (GM_getValue('syncUrl', '')) { status('☁️ بيرفع للموقع...'); const ok = await pushData(); if (!ok) errs.push('الرفع للموقع'); }
       const t = new Date().toTimeString().slice(0, 5);
+      setSteps(6, badSteps);
       status(errs.length ? `⚠ اتحدّث ${t} — ما اتقراش: ${errs.join('، ')}` : `✔ اتحدّث ${t}${auto ? ' (تلقائي)' : ''}`);
-    } finally { BG_BUSY = false; }
+      const la = panel.querySelector('#nm-last'); if (la) la.textContent = `آخر تحديث: ${t}`;
+    } finally {
+      BG_BUSY = false; panel.classList.remove('busy');
+      const mb = panel.querySelector('#nm-btns button.main'); if (mb) { mb.disabled = false; mb.textContent = '🔄 حدّث الأرقام'; }
+    }
   }
   async function fetchQcApi(date) {
     const W = (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window);
@@ -1254,10 +1294,19 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     for (const t of (qcT || [])) { const a = (by[t.login] ||= { login: t.login, totes: 0, qty: 0, mis: 0, exc: 0, dmg: 0 }); a.totes++; a.qty += t.qty; a.mis += t.missing; a.exc += t.excess; a.dmg += t.damaged; }
     return Object.values(by).filter((p) => !EXTRA_NAMES[String(p.login || '').slice(0, 8).toUpperCase()]).map((a) => ({ ...a, ...nameFor(a.login) })).sort((x, y) => y.qty - x.qty || y.totes - x.totes);
   }
+  // ساعة بساعة في ملخص المدير: قطع السورتيشن (بوقت القفل) وتوتس الاستيدج
+  function hourlyBlock(so, stT) {
+    const H = (items) => { const by = {}; for (const [hm, v] of items) { const h = String(hm || '').slice(0, 2); if (/^\d\d$/.test(h)) by[h] = (by[h] || 0) + v; } const ks = Object.keys(by).sort(); if (!ks.length) return []; const out = []; for (let h = +ks[0]; h <= +ks[ks.length - 1]; h++) { const k = String(h).padStart(2, '0'); out.push([k, by[k] || 0]); } return out; };
+    const chart = (title, unit, pts) => { if (!pts.length) return ''; const mx = Math.max(...pts.map((p) => p[1]), 1), pk = pts.reduce((a, p) => (p[1] > a[1] ? p : a), pts[0]);
+      return `<div class="hc"><b>${title}</b><small>peak ${pk[0]}:00 · ${fmt(pk[1])} ${unit}</small><div class="hbars">${pts.map(([h, v]) => `<div><em>${v ? fmt(v) : ''}</em><i class="${h === pk[0] ? 'pk' : ''}" style="height:${(v / mx * 100).toFixed(0)}%"></i><s>${h}</s></div>`).join('')}</div></div>`; };
+    const a = chart('Sortation units per hour', 'units', H(((so && so.jobs) || []).map((j) => [j.done, j.units])));
+    const b = chart('Staging totes per hour', 'totes', H((stT || []).map((t) => [t.hm || String(t.at || '').slice(11, 16), 1])));
+    return a || b ? `<h2>Hour by hour <span>output</span></h2><div class="hb">${a}${b}</div>` : '';
+  }
   function managerHtml(st, so, stT, label, rem, disp, qcT, qcInfo) {
     const qp = qcAgg(qcT);
     const qcQty = qp.reduce((a, p) => a + p.qty, 0), qcTotes = qp.reduce((a, p) => a + p.totes, 0), qcMis = qp.reduce((a, p) => a + p.mis, 0), qcExc = qp.reduce((a, p) => a + p.exc, 0), qcDmg = qp.reduce((a, p) => a + p.dmg, 0);
-    const qRows = qp.map((p, i) => `<tr><td class="n">${i + 1}</td><td>${esc(p.name)}</td><td class="m">${esc(p.id)}</td><td class="n">${fmt(p.totes)}</td><td class="n b">${fmt(p.qty)}</td><td class="n">${p.mis || ''}</td><td class="n">${p.exc || ''}</td><td class="n">${p.dmg || ''}</td><td class="n">${qcQty ? (p.qty / qcQty * 100).toFixed(0) + '%' : ''}</td></tr>`).join('');
+    const qRows = qp.map((p, i) => `<tr><td class="n">${i < 3 ? ['🥇','🥈','🥉'][i] : i + 1}</td><td>${esc(p.name)}</td><td class="m">${esc(p.id)}</td><td class="n">${fmt(p.totes)}</td><td class="n b">${fmt(p.qty)}</td><td class="n">${p.mis || ''}</td><td class="n">${p.exc || ''}</td><td class="n">${p.dmg || ''}</td><td class="n">${qcQty ? (p.qty / qcQty * 100).toFixed(0) + '%' : ''}</td></tr>`).join('');
     const dby = {};
     for (const r of ((disp && disp.pallets) || [])) { const a = (dby[r[1]] ||= { ds: r[1], p: 0, q: 0, t: 0 }); a.p++; a.q += +r[3] || 0; a.t += +r[4] || 0; }
     const dispRows = Object.values(dby).sort((x, y) => y.q - x.q);
@@ -1271,8 +1320,8 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     for (const t of stT) { const a = (by[t.login] ||= { login: t.login, totes: 0, qty: 0, ds: new Set() }); a.totes++; a.qty += t.qty; a.ds.add(t.ds); }
     const gp = Object.values(by).filter((p) => !isLead(p.login)).map((a) => ({ ...a, ...nameFor(a.login) })).sort((x, y) => y.totes - x.totes || y.qty - x.qty);
     const stTotes = gp.reduce((a, p) => a + p.totes, 0), stQty = gp.reduce((a, p) => a + p.qty, 0);
-    const sRows = sp.map((p, i) => `<tr><td class="n">${i + 1}</td><td>${esc(p.name)}</td><td class="m">${esc(p.id)}</td><td class="n">${p.jobs.length}</td><td class="n">${fmt(p.totes)}</td><td class="n b">${fmt(p.units)}</td><td class="n">${soT ? (p.units / soT * 100).toFixed(0) + '%' : ''}</td></tr>`).join('');
-    const gRows = gp.map((p, i) => `<tr><td class="n">${i + 1}</td><td>${esc(p.name)}</td><td class="m">${esc(p.id)}</td><td class="n b">${fmt(p.totes)}</td><td class="n">${fmt(p.qty)}</td><td class="n">${p.ds.size}</td><td class="n">${stTotes ? (p.totes / stTotes * 100).toFixed(0) + '%' : ''}</td></tr>`).join('');
+    const sRows = sp.map((p, i) => `<tr><td class="n">${i < 3 ? ['🥇','🥈','🥉'][i] : i + 1}</td><td>${esc(p.name)}</td><td class="m">${esc(p.id)}</td><td class="n">${p.jobs.length}</td><td class="n">${fmt(p.totes)}</td><td class="n b">${fmt(p.units)}</td><td class="n">${soT ? (p.units / soT * 100).toFixed(0) + '%' : ''}</td></tr>`).join('');
+    const gRows = gp.map((p, i) => `<tr><td class="n">${i < 3 ? ['🥇','🥈','🥉'][i] : i + 1}</td><td>${esc(p.name)}</td><td class="m">${esc(p.id)}</td><td class="n b">${fmt(p.totes)}</td><td class="n">${fmt(p.qty)}</td><td class="n">${p.ds.size}</td><td class="n">${stTotes ? (p.totes / stTotes * 100).toFixed(0) + '%' : ''}</td></tr>`).join('');
     const period = label || (so && so.shiftLabel) || '';
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>CAIID01 Shift Summary ${esc((st && st.date) || '')}</title><style>
 @page{size:A4;margin:0}*{box-sizing:border-box;margin:0;padding:0}
@@ -1293,6 +1342,9 @@ body{font-family:'Segoe UI',Arial,sans-serif;color:#16161A;font-size:9.3pt;-webk
 .hero .k,.hero .d{color:#B8B8BC}.hero .v{color:#F1E02E}
 h2{font-size:11.5pt;font-weight:800;margin:7mm 0 2.5mm;display:flex;align-items:center;gap:2.5mm}
 h2 span{background:#F1E02E;color:#16161A;font-size:7.5pt;padding:.8mm 2.5mm;border-radius:10mm;font-weight:700}
+.hb{display:grid;grid-template-columns:1fr 1fr;gap:4mm}.hc{background:#F5F5F2;border-radius:2.5mm;padding:3mm 4mm}.hc b{font-size:8.5pt}.hc small{color:#6E6E76;font-size:7pt;margin-left:2mm}
+.hbars{display:flex;align-items:flex-end;gap:1mm;height:24mm;margin-top:2mm}.hbars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.hbars i{display:block;width:80%;background:#16161A;border-radius:1mm 1mm 0 0;min-height:.5mm}.hbars i.pk{background:#DB3332}.hbars em{font-style:normal;font-size:6pt;color:#444}.hbars s{text-decoration:none;font-size:6pt;color:#888;margin-top:.6mm}
 table{width:100%;border-collapse:separate;border-spacing:0;font-size:8.8pt;border-radius:2mm;overflow:hidden}
 th{text-align:left;font-size:7.3pt;color:#F1E02E;background:#16161A;text-transform:uppercase;letter-spacing:.4px;padding:2mm 2.5mm;font-weight:700}
 td{padding:1.5mm 2.5mm;border-bottom:1px solid #EDEDE8}
@@ -1320,6 +1372,7 @@ ${card('Staging · remaining', st ? st.penTotes : '—', st ? `totes · ${st.pen
 ${card('QC · done', fmt(qcQty), `units · ${fmt(qcTotes)} totes · ${qp.length} associates${qcInfo && qcInfo.pct ? ' · ' + esc(qcInfo.pct) + ' complete' : ''}`, true)}
 ${card('Pending dispatch', disp ? fmt(dispQty) : '—', disp ? `units · ${fmt(dispPallets)} pallets · ${dispRows.length} branches` : 'live snapshot')}
 </div>
+${hourlyBlock(so, stT)}
 <h2>Sortation productivity <span>${sp.length} sorters</span></h2>
 <table><tr><th class="n">#</th><th>Name</th><th>ID</th><th class="n">Jobs</th><th class="n">Totes</th><th class="n">Units</th><th class="n">Share</th></tr>
 ${sRows || '<tr><td colspan="7">No data</td></tr>'}
@@ -1424,31 +1477,33 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
   }
   function autoTick() {
     const b = panel.querySelector('#nm-auto');
-    if (b) { b.textContent = autoLabel(); b.style.background = autoOn() ? '#1F8F4E' : '#33333a'; }
+    if (b) b.textContent = autoOn() ? autoLabel().replace(/^⏱️ /, '') : '';
+    panel.querySelectorAll('#nm-seg button').forEach((x) => x.classList.toggle('on', +x.dataset.m === autoMin()));
     if (!autoOn() || GM_getValue('job', null) || BG_BUSY) return;
     if (Date.now() - GM_getValue('autoLastAt', 0) < autoMin() * 60000) return;
     GM_setValue('autoLastAt', Date.now());
     backgroundRefresh(todayStr(), true);
   }
   function addAutoBtn() {
-    if (panel.querySelector('#nm-auto')) return;
-    const b = document.createElement('button');
-    b.id = 'nm-auto';
-    b.style.cssText = 'border:0;border-radius:8px;padding:7px 10px;cursor:pointer;font:bold 13px Tahoma,sans-serif;background:#33333a;color:#fff';
-    b.onclick = () => {
-      const cur = autoMin(), nxt = AUTO_STEPS[(AUTO_STEPS.indexOf(cur) + 1) % AUTO_STEPS.length];
-      GM_setValue('autoRefresh', nxt > 0); if (nxt) GM_setValue('autoMin', nxt);
-      if (nxt && !cur) GM_setValue('autoLastAt', 0); // أول ما يشتغل: يحدّث على طول
-      status(nxt ? `⏱️ التحديث التلقائي كل ${nxt} دقايق — سيب التابة دي مفتوحة` : '⏱️ التحديث التلقائي اتقفل');
-      autoTick();
-    };
-    panel.querySelector('#nm-btns').appendChild(b);
+    const seg = panel.querySelector('#nm-seg');
+    if (seg.childElementCount) return;
+    for (const m of AUTO_STEPS) {
+      const b = document.createElement('button');
+      b.textContent = m ? m + 'د' : 'مقفول'; b.dataset.m = m;
+      b.onclick = () => {
+        const cur = autoMin();
+        GM_setValue('autoRefresh', m > 0); if (m) GM_setValue('autoMin', m);
+        if (m && !cur) GM_setValue('autoLastAt', 0); // أول ما يشتغل: يحدّث على طول
+        status(m ? `⏱️ هيحدّث لوحده كل ${m} دقايق — سيب التابة مفتوحة` : '⏱️ التحديث التلقائي اتقفل');
+        autoTick();
+      };
+      seg.appendChild(b);
+    }
     autoTick();
   }
   renderButtons();
   setInterval(() => { renderButtons(); addAutoBtn(); }, 1000);
   setInterval(autoTick, 15000);
   continueJob();
-  const at = GM_getValue('namesAt', '');
-  status(at ? `الأسامي متحدّثة: ${at}` : 'جاهز ✔');
+  status('جاهز ✔');
 })();
