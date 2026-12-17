@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      4.4
+// @version      4.5
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
+// @match        https://dashborad-stage.iafify.workers.dev/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js
 // @run-at       document-idle
 // @noframes
@@ -11,6 +12,7 @@
 // @grant        GM_setValue
 // @grant        GM_getValue
 // @grant        unsafeWindow
+// @grant        GM_addValueChangeListener
 // @connect      docs.google.com
 // @connect      googleusercontent.com
 // @connect      script.google.com
@@ -21,6 +23,17 @@
 
 (function () {
   'use strict';
+
+  /* ===== على موقع الداش بورد: أول ما السكريبت في Minutes يرفع أرقام جديدة، الموقع يقراها في نفس اللحظة ===== */
+  if (location.hostname === 'dashborad-stage.iafify.workers.dev') {
+    const W = (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window);
+    const say = (type) => W.postMessage({ type, at: GM_getValue('pushedAt', 0) }, '*');
+    GM_addValueChangeListener('pushedAt', () => say('caiid01-pushed'));
+    GM_addValueChangeListener('pushStage', (n, o, v) => W.postMessage({ type: 'caiid01-progress', step: v }, '*'));
+    say('caiid01-helper');
+    setInterval(() => say('caiid01-helper'), 30000);
+    return;
+  }
 
   /* ===================== الإعدادات ===================== */
   // شيت الحضور اللي فيه الأسامي (CAIID01 - Attendance)
@@ -872,14 +885,14 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const path = location.pathname;
     try {
       if (job.step === 'sort' && path.includes('/outbound/sorting')) {
-        status('🔄 تحديث كله (1/4): السورتيشن — متقفلش التابة');
+        status('🔄 تحديث كله (1/4): السورتيشن — متقفلش التابة'); GM_setValue('pushStage', '1/4 Sortation|' + Date.now());
         await waitFor(() => document.querySelector('tbody tr td'), 20000);
         await sleep(1500);
         await scanSorting();
         GM_setValue('job', { ...job, step: 'stage' });
         location.href = stageUrl(job.date);
       } else if (job.step === 'stage' && path.includes('/outbound/staging')) {
-        status('🔄 تحديث كله (2/4): الاستيدج');
+        status('🔄 تحديث كله (2/4): الاستيدج'); GM_setValue('pushStage', '2/4 Staging|' + Date.now());
         await waitFor(() => stagingNumbers(), 20000);
         await sleep(1000);
         const st = stagingNumbers();
@@ -892,7 +905,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
         GM_setValue('job', { ...job, step: 'dispatch' });
         location.href = dispatchUrl(job.date);
       } else if (job.step === 'dispatch' && path.includes('/outbound/dispatch')) {
-        status('🔄 تحديث كله (3/4): Pending Dispatch');
+        status('🔄 تحديث كله (3/4): Pending Dispatch'); GM_setValue('pushStage', '3/4 Pending Dispatch|' + Date.now());
         await sleep(2500);
         try {
           const csv = await captureExport();
@@ -905,7 +918,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
         GM_setValue('job', { ...job, step: 'qc' });
         location.href = qcUrl(job.date);
       } else if (job.step === 'qc' && path.includes('/outbound/qc')) {
-        status('🔄 تحديث كله (4/4): QC');
+        status('🔄 تحديث كله (4/4): QC'); GM_setValue('pushStage', '4/4 QC|' + Date.now());
         await waitFor(() => /Systematic Qty/.test((document.querySelector('main') || document.body).innerText), 20000);
         await sleep(1500);
         try {
@@ -997,7 +1010,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
         data: JSON.stringify({ key, data: buildPayload() }), timeout: 60000,
         onload: (r) => {
           let j = null; try { j = JSON.parse(r.responseText); } catch (e) {}
-          if (j && j.ok) { status('☁️ اترفع للموقع ✔ ' + (j.updatedAt || '')); res(true); }
+          if (j && j.ok) { status('☁️ اترفع للموقع ✔ ' + (j.updatedAt || '')); GM_setValue('pushedAt', Date.now()); res(true); }
           else { status('☁️ الرفع فشل: ' + ((j && j.error) || ('HTTP ' + r.status + (/<html/i.test(r.responseText || '') ? ' — غالبًا محتاج تسجّل دخول Google أو صلاحية الـ Web app' : '')))); res(false); }
         },
         onerror: () => { status('☁️ الرفع فشل (مفيش اتصال)'); res(false); },

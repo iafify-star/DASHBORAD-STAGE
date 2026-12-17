@@ -600,7 +600,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
   // الشيت بيشيل الصفر من الساعة (9:15 بدل 09:15) — بنرجّعها
   const normAt = (s) => { const m = String(s || '').match(/(\d{4}-\d{2}-\d{2})[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?/); return m ? `${m[1]} ${m[2].padStart(2, '0')}:${m[3]}:${m[4] || '00'}` : String(s || ''); };
 
-  async function load(silent) {
+  async function load(silent, force) {
     const id = LS('dash_sheet') || sheetIdOf(CFG.SHEET);
     if (!id) return silent ? null : showLogin();
     if (!silent) $('app').innerHTML = '<div class="loading">Loading data from the sheet...</div>';
@@ -609,7 +609,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       const S = Object.fromEntries(sum.map((r) => [r.Key, r.Value]));
       // التحديث التلقائي: لو الشيت ما اتغيرش، أو انت بتكتب في البحث، ما نعيدش رسم الصفحة
       if (silent && DATA && S.updatedAt === DATA.updatedAt) return;
-      if (silent && document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+      if (silent && !force && document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
       const byDate = {};
       for (const r of jobs) {
         if (!r['Sorting ID']) continue;
@@ -991,7 +991,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       ${hourChart('📦 Staging', 'totes', hourly(stT.map((t) => ({ hm: t.hm, v: 1 }))))}
       ${hourChart('🔍 QC', 'totes', hourly(qcT.map((t) => ({ hm: t.hm, v: 1 }))))}</div>`;
     $('app').innerHTML = `
-      <header><img src="${LOGO}"><div><h1>CAIID01 Dashboard</h1><div class="sub"><span class="fresh" id="fresh" data-ts="${tsMs(DATA.updatedAt) || ''}"></span>${so ? ' · sortation ' + esc(so.date || '') : ''}</div></div>
+      <header><img src="${LOGO}"><div><h1>CAIID01 Dashboard</h1><div class="sub"><span class="fresh" id="fresh" data-ts="${tsMs(DATA.updatedAt) || ''}"></span> <span id="live" class="live"></span>${so ? ' · sortation ' + esc(so.date || '') : ''}</div></div>
         <div class="ctl">
           <select id="dt" title="Sortation day">${(DATA.dates || []).map((d) => `<option ${so && d === so.date ? 'selected' : ''}>${esc(d)}</option>`).join('') || '<option>—</option>'}</select>
           <select id="sh">${Object.entries(SHIFTS).map(([k, v]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
@@ -1029,7 +1029,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
         <p class="note">Data comes from the DASH BOARD STAGE sheet. It updates when the Minutes Central script runs "🔄 Refresh all" (by hand or every 20 minutes); this page checks the sheet every minute and shows new numbers by itself. Pick a day from the list to see earlier days.</p>
       </main>`;
     $('sh').onchange = () => { LS('dash_shift', $('sh').value); render(); };
-    tickFresh();
+    tickFresh(); showLive();
     document.querySelectorAll('.al[data-go]').forEach((e) => (e.onclick = () => { LS('dash_tab', e.dataset.go); render(); window.scrollTo(0, 0); }));
     $('acfg').onclick = alertSettings;
     $('anot').onclick = async () => {
@@ -1075,5 +1075,30 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
   // الموقع بيبص على الشيت لوحده كل دقيقة، ولو فيه أرقام جديدة بيعرضها من غير ما تدوس Refresh
   setInterval(() => { if (!document.hidden && !document.querySelector('button[disabled]') && !document.querySelector('.modal')) load(true); }, 30000);
   setInterval(tickFresh, 20000);
+  // ⚡ لحظي: سكريبت Tampermonkey (لو متسطّب في نفس المتصفح) بيبلّغ الموقع أول ما الأرقام تترفع
+  var LIVE = 0, PROG = '';
+  async function instantLoad() {
+    const before = DATA && DATA.updatedAt;
+    for (let i = 0; i < 8; i++) { // الشيت بياخد ثواني لحد ما يبان — نحاول كذا مرة
+      await load(true, true);
+      if (DATA && DATA.updatedAt !== before) break;
+      await new Promise((r) => setTimeout(r, 2500));
+    }
+    PROG = ''; showLive();
+  }
+  function showLive() {
+    const e = document.getElementById('live'); if (!e) return;
+    const on = Date.now() - LIVE < 70000;
+    e.textContent = PROG === 'loading' ? '⚡ Loading new numbers…' : PROG ? `⚡ Minutes refreshing ${PROG}…` : on ? '⚡ Live' : '';
+    e.className = 'live' + (PROG ? ' busy' : '');
+    e.title = on ? 'Tampermonkey is linked: this page updates the moment Minutes uploads new numbers' : '';
+  }
+  window.addEventListener('message', (ev) => {
+    const d = ev.data || {};
+    if (d.type === 'caiid01-helper') { LIVE = Date.now(); showLive(); }
+    if (d.type === 'caiid01-progress') { LIVE = Date.now(); PROG = String(d.step || '').split('|')[0]; showLive(); }
+    if (d.type === 'caiid01-pushed') { LIVE = Date.now(); PROG = 'loading'; showLive(); instantLoad(); }
+  });
+  setInterval(showLive, 15000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(true); });
 })();
