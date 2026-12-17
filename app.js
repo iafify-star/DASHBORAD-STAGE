@@ -618,7 +618,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
   const normAt = (s) => { const m = String(s || '').match(/(\d{4}-\d{2}-\d{2})[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?/); return m ? `${m[1]} ${m[2].padStart(2, '0')}:${m[3]}:${m[4] || '00'}` : String(s || ''); };
 
   async function load(silent, force) {
-    const id = LS('dash_sheet') || sheetIdOf(CFG.SHEET);
+    const id = sheetIdOf(CFG.SHEET) || LS('dash_sheet');
     if (!id) return silent ? null : showLogin();
     if (!silent) $('app').innerHTML = '<div class="loading">Loading data from the sheet...</div>';
     try {
@@ -1227,7 +1227,6 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
           <button class="y" id="ref">🔄 Refresh</button>${DL}
           <button class="icon" id="theme" title="Dark / light">${THEME() === 'dark' ? '☀️' : '🌙'}</button>
           <button class="icon" id="lang" title="عربي / English">${LANG() === 'ar' ? 'EN' : 'عربي'}</button>
-          <button class="g" id="out" title="Change sheet">⚙️ Sheet</button>
         </div></header>
       <main>
         ${alertsBar(ALR)}
@@ -1272,7 +1271,6 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     }
     $('dt').onchange = () => { const d = $('dt').value; LS('dash_date', d); if (DATA.byDate[d]) { DATA.sort = { ...DATA.sort, date: d, jobs: DATA.byDate[d] }; render(); } };
     $('ref').onclick = () => load();
-    $('out').onclick = () => { LS('dash_sheet', null); showLogin(); };
     const run = (b, fn) => async () => { b.disabled = true; try { await fn(); } catch (e) { status('Error: ' + e.message); } b.disabled = false; };
     $('p1').onclick = run($('p1'), async () => {
       if (!sf || !sf.jobs.length) return status('No sortation data for this period');
