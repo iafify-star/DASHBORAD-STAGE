@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      4.6
+// @version      4.7
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @match        https://dashborad-stage.iafify.workers.dev/*
@@ -98,10 +98,14 @@
       <span id="nm-min" style="margin-right:auto;cursor:pointer;opacity:.7">—</span>
     </div>
     <div id="nm-body">
-      <select id="nm-shift" style="width:100%;margin-bottom:6px;border-radius:6px;padding:5px;font:12px Tahoma"></select>
-      <div id="nm-custom" style="display:none;gap:4px;margin-bottom:6px;align-items:center;font-size:12px">من <input id="nm-from" type="time" style="border-radius:6px;padding:3px"> لـ <input id="nm-to" type="time" style="border-radius:6px;padding:3px"></div>
       <div id="nm-btns" style="display:flex;flex-direction:column;gap:6px"></div>
       <div id="nm-status" style="margin-top:8px;font-size:12px;color:#F1E02E;min-height:16px"></div>
+      <div id="nm-moretg" style="margin-top:6px;font-size:11px;opacity:.6;cursor:pointer">⋯ أدوات تانية</div>
+      <div id="nm-more" style="display:none;margin-top:6px">
+        <select id="nm-shift" style="width:100%;margin-bottom:6px;border-radius:6px;padding:5px;font:12px Tahoma"></select>
+        <div id="nm-custom" style="display:none;gap:4px;margin-bottom:6px;align-items:center;font-size:12px">من <input id="nm-from" type="time" style="border-radius:6px;padding:3px"> لـ <input id="nm-to" type="time" style="border-radius:6px;padding:3px"></div>
+        <div id="nm-more-btns" style="display:flex;flex-direction:column;gap:6px"></div>
+      </div>
     </div>`;
   document.body.appendChild(panel);
   panel.querySelector('#nm-min').onclick = () => {
@@ -109,6 +113,8 @@
     b.style.display = b.style.display === 'none' ? '' : 'none';
   };
   const status = (m) => (panel.querySelector('#nm-status').textContent = m);
+  panel.querySelector('#nm-moretg').onclick = () => { const m = panel.querySelector('#nm-more'); m.style.display = m.style.display === 'none' ? '' : 'none'; };
+  let BTN_TARGET = '#nm-btns';
   const shiftSel = panel.querySelector('#nm-shift');
   for (const [k, v] of Object.entries(SHIFTS)) shiftSel.add(new Option(v.label, k));
   shiftSel.value = GM_getValue('shift', 'night');
@@ -136,7 +142,7 @@
       try { await fn(); } catch (e) { console.error(e); status('حصل خطأ: ' + e.message); }
       b.disabled = false;
     };
-    panel.querySelector('#nm-btns').appendChild(b);
+    panel.querySelector(BTN_TARGET).appendChild(b);
   }
 
   /* ===================== الأسامي من الشيت ===================== */
@@ -313,6 +319,9 @@
       try { await ensureClosedFilter(); } catch (e) { console.warn('filter', e); }
     }
     const csv = await captureExport();
+    return parseSortCsv(csv);
+  }
+  function parseSortCsv(csv) {
     const rows = parseCsv(csv.replace(/^\ufeff+/, '').trim());
     const head = rows.shift().map((h) => h.replace(/^\ufeff+/, '').trim().toLowerCase());
     const I = (n) => head.indexOf(n);
@@ -842,6 +851,53 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     for (const [k, v] of Object.entries(cache)) { const t = Date.parse((v[1] || '').replace(' ', 'T')); if (t && t < cut) delete cache[k]; }
     GM_setValue('palletRel', cache);
   }
+  /* ===================== 🔄 تحديث في الخلفية (كله من الـ API — من غير تنقل ولا شاشات) ===================== */
+  let BG_BUSY = false;
+  async function backgroundRefresh(date, auto) {
+    if (BG_BUSY) return;
+    BG_BUSY = true;
+    const W = (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window);
+    const P = (u, b, txtOut) => W.fetch('/_svc/mx-instant-api-cwm/web-tool/' + u, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })
+      .then((r) => { if (!r.ok) throw new Error(u + ' ' + r.status); return txtOut ? r.text() : r.json(); });
+    const base = { dataDateFrom: date, dataDateTo: date, warehouses: ['CAIID02', 'CAIID01'] };
+    const now = () => new Date().toLocaleString('en-GB');
+    const N = (n) => Number(n || 0).toLocaleString('en-US');
+    const human = new Date(date + 'T12:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    const errs = [];
+    const step = (i, name) => { status(`⏳ بيحدّث في الخلفية... (${i}/5 ${name})`); GM_setValue('pushStage', `${i}/5 ${name}|` + Date.now()); };
+    try {
+      step(1, 'Sortation');
+      try {
+        const [csv, sm] = await Promise.all([P('export-batch-sortation-view', { ...base, statusList: ['closed', 'in_progress'] }, true), P('batch-sortation-summary', base)]);
+        const { jobs, open } = parseSortCsv(csv);
+        const c = (k) => (sm && sm[k] ? [N(sm[k].qty), String(sm[k].container_count || 0)] : null);
+        GM_setValue('lastSort', { at: now(), date: human, dateIso: date, cards: { date: human, pending: c('pending'), inprog: c('in_progress'), completed: c('completed') }, jobs, open, source: 'api' });
+      } catch (e) { console.warn(e); errs.push('السورتيشن'); }
+      step(2, 'Staging');
+      try {
+        const [csv, ss] = await Promise.all([P('export-staging-report', base, true), P('staging-summary', base)]);
+        const r = ss.pending_release || {}, pn = ss.pending_staging || {};
+        GM_setValue('lastStage', { date: human, relQty: N(r.total_qty), relDs: String(r.darkstore_count || 0), relTotes: N(r.tote_count), penQty: N(pn.total_qty), penDs: String(pn.darkstore_count || 0), penTotes: N(pn.tote_count), at: now() });
+        GM_setValue('lastStageTotes', { at: now(), rows: parseStagingCsv(csv).map((t) => [t.login, t.qty, t.ds, t.at, t.loc, t.tote]) });
+      } catch (e) { console.warn(e); errs.push('الاستيدج'); }
+      step(3, 'Dispatch');
+      try {
+        const [csv, ov] = await Promise.all([P('export-pending-dispatch-view', base, true), P('dispatch-overview', base).catch(() => null)]);
+        const pallets = parseDispatchCsv(csv);
+        const pr = ov && ov.pending_release;
+        GM_setValue('lastDispatch', { at: now(), pallets, readyQty: pr ? N(pr.total_qty) : '', readyDs: pr ? String(pr.ds_count || '') : '' });
+        try { await enrichReleases(pallets); } catch (e) { console.warn('releases', e); }
+      } catch (e) { console.warn(e); errs.push('الديسباتش'); }
+      step(4, 'QC');
+      try { await fetchQcApi(date); } catch (e) { console.warn(e); errs.push('الـ QC'); }
+      step(5, 'Picking');
+      try { await fetchPicking(date); } catch (e) { console.warn(e); errs.push('البيكينج'); }
+      GM_setValue('lastRefresh', now());
+      if (GM_getValue('syncUrl', '')) { status('☁️ بيرفع للموقع...'); const ok = await pushData(); if (!ok) errs.push('الرفع للموقع'); }
+      const t = new Date().toTimeString().slice(0, 5);
+      status(errs.length ? `⚠ اتحدّث ${t} — ما اتقراش: ${errs.join('، ')}` : `✔ اتحدّث ${t}${auto ? ' (تلقائي)' : ''}`);
+    } finally { BG_BUSY = false; }
+  }
   async function fetchQcApi(date) {
     const W = (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window);
     const P = (u, b) => W.fetch('/_svc/mx-instant-api-cwm/web-tool/' + u, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then((r) => { if (!r.ok) throw new Error(u + ' HTTP ' + r.status); return r.json(); });
@@ -1276,13 +1332,14 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     const path = location.pathname;
     if (path === lastPath) return;
     lastPath = path;
-    panel.querySelector('#nm-btns').innerHTML = '';
+    panel.querySelector('#nm-btns').innerHTML = ''; panel.querySelector('#nm-more-btns').innerHTML = '';
     const onSort = path.includes('/outbound/sorting'), onStage = path.includes('/outbound/staging'), onDisp = path.includes('/outbound/dispatch') || path.includes('/outbound/qc');
-    panel.style.display = onSort || onStage || onDisp ? '' : 'none';
-    if (onSort || onStage || onDisp) {
-      addBtn('📊 افتح الداش بورد', async () => openDashboard(), true);
-      addBtn('🔄 حدّث كله', async () => startRefreshAll(dashDate()));
-    }
+    panel.style.display = '';
+    // زرار واحد: بيسحب كل حاجة في الخلفية من غير ما يتنقل بين الصفحات ومن غير ما يفتح حاجة
+    BTN_TARGET = '#nm-btns';
+    addBtn('🔄 حدّث الأرقام', async () => backgroundRefresh(todayStr()), true);
+    BTN_TARGET = '#nm-more-btns';
+    addBtn('📊 افتح الداش بورد هنا', async () => openDashboard());
     if (onSort) {
       addBtn('🏆 أبطال السورتيشن (حسب الفلتر)', async () => {
         const res = forShift(await scanSorting());
@@ -1334,6 +1391,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       });
     }
     addBtn('🔄 حدّث الأسامي من الشيت', refreshNames);
+    BTN_TARGET = '#nm-btns';
   }
   /* ===================== تحديث تلقائي كل 20 دقيقة ===================== */
   const AUTO_STEPS = [0, 5, 10, 20]; // كل دوسة: مقفول ← 5 ← 10 ← 20 ← مقفول
@@ -1348,14 +1406,13 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
   function autoTick() {
     const b = panel.querySelector('#nm-auto');
     if (b) { b.textContent = autoLabel(); b.style.background = autoOn() ? '#1F8F4E' : '#33333a'; }
-    if (!autoOn() || GM_getValue('job', null) || panel.style.display === 'none') return;
+    if (!autoOn() || GM_getValue('job', null) || BG_BUSY) return;
     if (Date.now() - GM_getValue('autoLastAt', 0) < autoMin() * 60000) return;
     GM_setValue('autoLastAt', Date.now());
-    status('⏱️ تحديث تلقائي...');
-    startRefreshAll(todayStr(), true);
+    backgroundRefresh(todayStr(), true);
   }
   function addAutoBtn() {
-    if (panel.querySelector('#nm-auto') || panel.style.display === 'none') return;
+    if (panel.querySelector('#nm-auto')) return;
     const b = document.createElement('button');
     b.id = 'nm-auto';
     b.style.cssText = 'border:0;border-radius:8px;padding:7px 10px;cursor:pointer;font:bold 13px Tahoma,sans-serif;background:#33333a;color:#fff';
