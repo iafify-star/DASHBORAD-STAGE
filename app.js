@@ -718,6 +718,38 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       <h4>⏸️ Times with no work at all <span class="id">${idle.length} gaps over 15 min · ${hmStr(idleTot)} total</span></h4>
       ${idle.length ? `<div class="ph">${idle.map(([x, y]) => `<span class="gapx">${hm(x)} → ${hm(y)} <b>${hmStr((y - x) / 60000)}</b></span>`).join('')}</div>` : '<div class="ph">No gap over 15 minutes 👍</div>'}`;
   }
+  // 🕒 كل حركة بالدقيقة والثانية بالترتيب، والفاصل بين كل حركة واللي قبلها
+  function minuteLog({ pk, so, op, st, qc, pl, day }) {
+    const ev = [];
+    const push = (at, icon, what, det) => { const t = tsMs(at); if (t) ev.push({ t, at, icon, what, det }); };
+    for (const j of pk) { push(j.cr, '🛒', 'Picking job opened', `${j.job} · ${j.zone || ''}`); if (j.cl) push(j.cl, '🛒', 'Picking job closed', `${j.job} · ${fmt(j.qty)} units picked · took ${hmStr((tsMs(j.cl) - tsMs(j.cr)) / 60000)}`); }
+    for (const j of so) {
+      push(`${day} ${j.created}`, '🏆', 'Sort job created', j.id);
+      if (j.started) push(`${day} ${j.started}`, '🏆', 'Sort job started', j.id);
+      push(`${day} ${j.done}`, '🏆', 'Sort job completed', `${j.id} · ${fmt(j.units)} units`);
+    }
+    for (const j of op) { push(j.createdAt, '🏆', 'Sort job created', j.id); if (j.startedAt) push(j.startedAt, '🏆', 'Sort job started (still open)', `${j.id} · ${fmt(j.sorted)} / ${fmt(j.total)}`); }
+    for (const t of st) push(t.at, '📦', 'Staged a tote', `${t.ds}${DS_NAMES[t.ds] ? ' ' + DS_NAMES[t.ds] : ''} · ${fmt(t.qty)} units${t.loc ? ' · ' + t.loc : ''}`);
+    for (const t of qc) push(t.at, '🔍', 'QC started', `${t.job || t.tote || ''} · ${fmt(t.qty)} units${t.missing + t.excess + t.damaged ? ` · ⚠ ${t.missing}m/${t.excess}e/${t.damaged}d` : ''}`);
+    for (const p of pl) push(p.at, '🚚', 'Pallet released', `${p.pallet} · ${p.branch || p.ds} · ${fmt(p.totes)} totes · ${fmt(p.qty)} units`);
+    if (!ev.length) return '';
+    ev.sort((a, b) => a.t - b.t);
+    // وقت جوبة بيكينج أو سورتيشن مفتوحة = شغل، فمش بنعتبره فاصل
+    const busy = [];
+    for (const j of pk) if (j.cl) busy.push([tsMs(j.cr), tsMs(j.cl)]);
+    for (const j of so) busy.push([tsMs(`${day} ${j.started || j.created}`), tsMs(`${day} ${j.done}`)]);
+    for (const j of op) busy.push([tsMs(j.startedAt || j.createdAt), Date.now()]);
+    const inJob = (a, b) => busy.some(([x, y]) => x && y && x <= a + 1000 && y >= b - 1000);
+    const rows = ev.map((e, i) => {
+      const g0 = i ? (e.t - ev[i - 1].t) / 60000 : null, cov = g0 !== null && inJob(ev[i - 1].t, e.t);
+      const g = cov ? 0 : g0;
+      const gcls = g === null ? '' : g >= 15 ? 'gbad' : g >= 5 ? 'gmid' : '';
+      const gapRow = g !== null && g >= 15 ? `<tr class="w-none"><td colspan="4"><b>⏸️ No activity ${hmStr(g)}</b> <span class="id">${ev[i - 1].at.slice(11, 19)} → ${e.at.slice(11, 19)}</span></td></tr>` : '';
+      return `${gapRow}<tr><td class="n mono">${esc(e.at.slice(11, 19) || e.at.slice(11, 16))}</td><td>${e.icon} ${esc(e.what)}</td><td class="id">${esc(e.det)}</td><td class="n ${gcls}">${g0 === null ? '' : cov ? `<span class="id">${hmStr(g0)} · in job</span>` : g < 1 ? Math.round(g * 60) + 's' : hmStr(g)}</td></tr>`;
+    }).join('');
+    return `<h4>🕒 Minute by minute <span class="id">${ev.length} actions · the last column = time since the previous action (amber 5m+, red 15m+)</span></h4>
+      <div class="mlog"><table><tr><th class="n">Time</th><th>Action</th><th>Details</th><th class="n">Gap</th></tr>${rows}</table></div>`;
+  }
   // كل اللي عمله يوزر طول اليوم (كل الورديات) في اليوم المختار
   function personCard(q, ctx) {
     q = String(q).trim(); if (!q) return '';
@@ -736,7 +768,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     if (hits.length > 1 && !hits.some((h) => h.k === qk)) return `<div class="pcard"><b>${hits.length} matches</b> — click one: ${hits.slice(0, 20).map((h) => `<button class="g pick" data-q="${esc(h.k)}">${esc(h.name)} · ${esc(h.k)}</button>`).join(' ')}</div>`;
     const P = hits.find((h) => h.k === qk) || hits[0], K = P.k;
     const onDay = (at) => !day || (at || '').slice(0, 10) === day;
-    const st = ((DATA.stageTotes && DATA.stageTotes.rows) || []).filter((t) => key8(t[0]) === K && onDay(normAt(t[5]))).map((t) => ({ qty: +t[3] || 0, ds: t[4], at: normAt(t[5]) }));
+    const st = ((DATA.stageTotes && DATA.stageTotes.rows) || []).filter((t) => key8(t[0]) === K && onDay(normAt(t[5]))).map((t) => ({ qty: +t[3] || 0, ds: t[4], at: normAt(t[5]), loc: t[6] || '' }));
     const so = ((DATA.sort && DATA.sort.jobs) || []).filter((j) => key8(j.login) === K);
     const op = (DATA.open || []).filter((j) => key8(j.login) === K);
     const qc = (DATA.qc || []).filter((t) => key8(t.login) === K && /complete/i.test(t.status) && onDay(t.at));
@@ -755,6 +787,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       ${box('QC', fmt(qc.length), `totes · ${fmt(qQ)} units · ${qc.reduce((a, t) => a + t.missing + t.excess + t.damaged, 0)} issues · ${span(qc.map((t) => t.at))}`)}
       ${box('Pallets released', fmt(pl.length), `pallets · ${fmt(pQ)} units · ${span(pl.map((p) => p.at))}`)}</div>
       ${dayTimeline({ pk, so, op, st, qc, pl, day, ref: tsMs(DATA.updatedAt) || Date.now() })}
+      ${minuteLog({ pk, so, op, st, qc, pl, day })}
       ${pk.length ? `<h4>Picking jobs</h4><table><tr><th>Picking job</th><th>Zone</th><th class="n">Opened</th><th class="n">Closed</th><th class="n">Took</th><th class="n">Units</th></tr>${pk.map((j) => { const d = j.cl ? (tsMs(j.cl) - tsMs(j.cr)) / 60000 : null; return `<tr class="${/progress/i.test(j.status) ? 'w-idle' : ''}"><td class="id">${esc(j.job)}</td><td>${esc(j.zone)}</td><td class="n">${esc(j.cr.slice(11, 16))}</td><td class="n">${j.cl ? esc(j.cl.slice(11, 16)) : 'open'}</td><td class="n">${d === null ? '—' : hmStr(d)}</td><td class="n">${fmt(j.qty)}</td></tr>`; }).join('')}</table>` : ''}
       ${so.length || op.length ? `<h4>Sort jobs</h4><table><tr><th>Sorting ID</th><th class="n">Created</th><th class="n">Started</th><th class="n">Completed</th><th class="n">Took</th><th class="n">Units</th></tr>${op.map((j) => `<tr class="w-idle"><td class="id">${esc(j.id)}</td><td class="n">${esc(j.createdAt.slice(11, 16))}</td><td class="n">${esc((j.startedAt || '').slice(11, 16) || '—')}</td><td class="n">open</td><td class="n">${elapsedStr(Date.now() - tsMs(jobStart(j)))}</td><td class="n">${fmt(j.sorted)} / ${fmt(j.total)}</td></tr>`).join('')}${so.map((j) => `<tr><td class="id">${esc(j.id)}</td><td class="n">${esc(j.created)}</td><td class="n">${esc(j.started || '—')}</td><td class="n">${esc(j.done)}</td><td class="n">${hmStr(durOf(j))}</td><td class="n">${fmt(j.units)}</td></tr>`).join('')}</table>` : ''}
       ${pl.length ? `<h4>Pallets released</h4><table><tr><th>Pallet</th><th>Branch</th><th class="n">Released</th><th class="n">Totes</th><th class="n">Qty</th></tr>${pl.sort((a, b) => a.at.localeCompare(b.at)).map((p) => `<tr><td class="id">${esc(p.pallet)}</td><td>${esc(p.branch || p.ds)} <span class="id">${esc(p.ds)}</span></td><td class="n">${esc(p.at.slice(11, 16))}</td><td class="n">${fmt(p.totes)}</td><td class="n">${fmt(p.qty)}</td></tr>`).join('')}</table>` : ''}
