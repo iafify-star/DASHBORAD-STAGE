@@ -880,6 +880,11 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
   const LANG = () => LS('dash_lang') || 'en';
   // جمل كاملة الأول (الأطول قبل الأقصر)، وبعدين كلمات
   const AR_PHRASES = [
+    ['👥 People', '👥 الناس'], ['People —', 'الناس —'], ['All shifts', 'كل الورديات'], [' job open for ', ' جوبة مفتوحة من '], ['last scan ', 'آخر سكان من '], ['since ', 'من '], ['Activity: ', 'النشاط: '], ['Attendance date: ', 'الحضور: '],
+    ['Everyone present', 'كل الحاضرين'], ['All processes', 'كل العمليات'], ['Working now', 'شغال فين دلوقتي'], ['Idle for', 'واقف بقاله'], ['Done today', 'عمل النهارده'], ['All outbound', 'كل الأوت باوند'],
+    ['Did staging but not in this list', 'عمل استيدج ومش في القايمة'], ['Not present', 'مش حاضر'], ['nothing yet', 'لسه ما عملش'], ['all period', 'الفترة كلها'], ['Click for full day', 'دوس تشوف يومه كله'],
+    ['Idle = worked earlier but nothing scanned for 30+ min (change it in alert settings ⚙️). Click a person to see their full day minute by minute.', 'واقف = اشتغل قبل كدا بس ماعملش أي سكان من 30 دقيقة أو أكتر (تتغير من إعدادات التنبيهات ⚙️). دوس على أي حد تشوف يومه كله بالدقيقة.'],
+    ['All good — no alerts', 'كله تمام — مفيش تنبيهات'], ['Reports', 'تقارير'], ['Nobody in this filter', 'مفيش حد في الفلتر ده'], ['Show full day', 'هات يومه كله'],
     ['Data comes from the DASH BOARD STAGE sheet.', 'الأرقام جاية من شيت DASH BOARD STAGE.'],
     ['It updates when the Minutes Central script runs "🔄 Refresh all" (by hand or every 20 minutes); this page checks the sheet every minute and shows new numbers by itself. Pick a day from the list to see earlier days.', 'بتتحدّث لما سكريبت Minutes يعمل "🔄 حدّث كله" (بإيدك أو تلقائي)، والموقع بيعرض الجديد لوحده. اختار يوم من الليستة علشان تشوف الأيام اللي فاتت.'],
     ['Sortation heroes', 'أبطال السورتيشن'], ['Staging heroes', 'أبطال الاستيدج'], ['Manager summary', 'ملخص المدير'], ['Sortation productivity', 'إنتاجية السورتيشن'], ['Staging productivity', 'إنتاجية الاستيدج'], ['Picking productivity', 'إنتاجية البيكينج'], ['QC productivity', 'إنتاجية الـ QC'],
@@ -905,7 +910,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     ['All pending pallets', 'كل البالتات المستنية'], ['oldest first', 'الأقدم الأول'], ['🔄 Refresh', '🔄 تحديث'], ['⚙️ Sheet', '⚙️ الشيت'], ['🔕 Off', '🔕 مقفول'], ['🔔 On', '🔔 شغّال'], ['in progress', 'شغّال'], ['pending', 'باقي'],
     ['Staged a tote', 'عمل استيدج لتوت'], ['QC started', 'بدأ QC'], ['Pallet released', 'قفل بالتة'], ['full day, all shifts', 'اليوم كله، كل الورديات'], ['first activity', 'أول حركة'], ['Pallets released', 'بالتات اتقفلت'], ['Picking jobs', 'جوبات البيكينج'], ['Sort jobs', 'جوبات السورتيشن'],
   ];
-  const AR_WORDS = { Name: 'الاسم', Sorter: 'السورتر', Picker: 'البيكر', Jobs: 'جوبات', Totes: 'توتس', Units: 'قطع', Missing: 'ناقص', Excess: 'زيادة', Damaged: 'تالف', Zone: 'الزون', Opened: 'اتفتحت', Created: 'اتعملت', Started: 'بدأت', Completed: 'خلصت', Duration: 'المدة', Pending: 'باقي', Progress: 'التقدم', Branch: 'الفرع', Pallets: 'بالتات', Oldest: 'الأقدم', Released: 'اتقفلت', By: 'بواسطة', Waiting: 'مستنية', People: 'أفراد', Last: 'آخر', Planned: 'المخطط', Attendance: 'الحضور', Status: 'الحالة', Hour: 'الساعة', Time: 'الوقت', Action: 'الحركة', Details: 'التفاصيل', Gap: 'الفاصل', Working: 'شغال', Took: 'أخدت', Fastest: 'أسرع', Slowest: 'أبطأ', Idle: 'واقف', Present: 'حاضر', Picking: 'بيكينج', Sortation: 'سورتيشن', Staging: 'استيدج', Dispatch: 'ديسباتش',
+  const AR_WORDS = { Name: 'الاسم', Sorter: 'السورتر', Picker: 'البيكر', Jobs: 'جوبات', Totes: 'توتس', Units: 'قطع', Missing: 'ناقص', Excess: 'زيادة', Damaged: 'تالف', Zone: 'الزون', Opened: 'اتفتحت', Created: 'اتعملت', Started: 'بدأت', Completed: 'خلصت', Duration: 'المدة', Pending: 'باقي', Progress: 'التقدم', Branch: 'الفرع', Pallets: 'بالتات', Oldest: 'الأقدم', Released: 'اتقفلت', By: 'بواسطة', Waiting: 'مستنية', People: 'أفراد', Last: 'آخر', Planned: 'المخطط', Attendance: 'الحضور', Status: 'الحالة', Hour: 'الساعة', Time: 'الوقت', Action: 'الحركة', Details: 'التفاصيل', Gap: 'الفاصل', Working: 'شغال', released: 'بالتة', Took: 'أخدت', Fastest: 'أسرع', Slowest: 'أبطأ', Idle: 'واقف', Present: 'حاضر', Picking: 'بيكينج', Sortation: 'سورتيشن', Staging: 'استيدج', Dispatch: 'ديسباتش',
     units: 'قطعة', totes: 'توت', tote: 'توت', jobs: 'جوبة', job: 'جوبة', pallets: 'بالتة', pallet: 'بالتة', pickers: 'بيكر', associates: 'شخص', live: 'لايف', issues: 'مشاكل', zones: 'زون', actions: 'حركة', complete: 'خلص', peak: 'الذروة', present: 'حاضر', working: 'شغال', idle: 'واقف', open: 'مفتوحة', ago: '', old: '', Pallet: 'البالتة', last: 'آخر', started: 'بدأت', read: 'اتقري', people: 'شخص', branches: 'فرع' };
   const AR_WRE = new RegExp('\\b(' + Object.keys(AR_WORDS).sort((a, b) => b.length - a.length).join('|') + ')\\b', 'g');
   function trText(t) {
@@ -952,8 +957,8 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     const W = whoCompute({ ...ctx, idleMin: c.idle });
     if (W) {
       const idle = W.pres.filter((r) => r.cls === 'idle'), none = W.pres.filter((r) => r.cls === 'none');
-      if (idle.length) out.push({ lv: 'amber', id: 'idle:' + idle.map((r) => r.k).join(','), t: `${idle.length} Stage ${(ROSTER_SHIFT[ctx.key] || '').toLowerCase()} idle ${c.idle}m+`, d: idle.slice(0, 5).map((r) => r.name.split(' ').slice(0, 2).join(' ')).join(' · '), go: 'who' });
-      if (none.length) out.push({ lv: 'amber', id: 'none:' + none.map((r) => r.k).join(','), t: `${none.length} present but no activity`, d: none.slice(0, 5).map((r) => r.name.split(' ').slice(0, 2).join(' ')).join(' · '), go: 'who' });
+      if (idle.length) out.push({ lv: 'amber', id: 'idle:' + idle.map((r) => r.k).join(','), t: `${idle.length} Stage ${(ROSTER_SHIFT[ctx.key] || '').toLowerCase()} idle ${c.idle}m+`, d: idle.slice(0, 5).map((r) => r.name.split(' ').slice(0, 2).join(' ')).join(' · '), go: 'people' });
+      if (none.length) out.push({ lv: 'amber', id: 'none:' + none.map((r) => r.k).join(','), t: `${none.length} present but no activity`, d: none.slice(0, 5).map((r) => r.name.split(' ').slice(0, 2).join(' ')).join(' · '), go: 'people' });
     }
     const pen = num((DATA.stage || {}).penTotes);
     if (pen > c.penTotes) out.push({ lv: 'amber', id: 'pen:' + Math.floor(pen / 50), t: `${fmt(pen)} totes waiting for staging`, d: `${(DATA.stage || {}).penQty || ''} units · over ${c.penTotes}` });
@@ -963,8 +968,8 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
   }
   function alertsBar(list) {
     const on = LS('alert_notify') === '1';
-    const items = list.map((a) => `<div class="al ${a.lv}" ${a.go ? `data-go="${a.go}"` : ''}><b>${a.lv === 'red' ? '🔴' : '🟠'} ${esc(a.t)}</b>${a.d ? `<span>${esc(a.d)}</span>` : ''}</div>`).join('');
-    return `<div class="alerts">${items || '<div class="al ok"><b>✅ All good</b><span>No alerts right now</span></div>'}
+    const items = list.map((a) => `<div class="al ${a.lv}" ${a.go ? `data-go="${a.go}"` : ''} title="${esc(a.d || '')}">${a.lv === 'red' ? '🔴' : '🟠'} ${esc(a.t)}</div>`).join('');
+    return `<div class="alerts"><span class="alh">🔔</span>${items || '<div class="al ok">✅ All good — no alerts</div>'}
       <div class="alc"><button class="g sm" id="anot" title="Desktop notification + sound for new red alerts">${on ? '🔔 On' : '🔕 Off'}</button><button class="g sm" id="acfg" title="Alert limits">⚙️</button></div></div>`;
   }
   let NOTIFIED = new Set();
@@ -1008,7 +1013,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     const R = DATA.roster || [];
     if (!R.length) return null;
     // سب تيم Stage — والشيفت حسب الوردية المختارة فوق (Night / Morning / Evening=Between). All day أو Custom = كل الشيفتات
-    const wt = 'Stage', ws = ROSTER_SHIFT[ctx.key] || '__all';
+    const wt = LS('who_team') || 'Stage', ws = ROSTER_SHIFT[ctx.key] || '__all';
     const subs = [...new Set(R.map((r) => r.sub).filter(Boolean))].sort(), shifts = [...new Set(R.map((r) => r.shift).filter(Boolean))].sort();
     const inTeam = (r) => wt === '__all' || (wt === '__stage' ? /stage/i.test(r.sub) : r.sub === wt);
     const list = R.filter((r) => inTeam(r) && (ws === '__all' || r.shift === ws) && !/inactive/i.test(r.active));
@@ -1035,17 +1040,18 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       let st, where, cls;
       const pk = pickOpen[k];
       if (op) { st = 'Working'; cls = 'ok'; where = `Sortation — job started ${elapsedStr(ref - tsMs(jobStart(op)))} ago`; }
-      else if (pk) { st = 'Working'; cls = 'ok'; where = `Picking — ${pk.zone || ''} job open ${elapsedStr(ref - tsMs(pk.cr))}`; }
-      else if (ws2.length && ref - ws2[0][1].last <= (ctx.idleMin || 30) * 60000) { st = 'Working'; cls = 'ok'; where = `${ws2[0][0]} — last ${ago(ws2[0][1].last)} ago`; }
+      else if (pk) { st = 'Working'; cls = 'ok'; where = `Picking — ${pk.zone || ''} job open for ${elapsedStr(ref - tsMs(pk.cr))}`; }
+      else if (ws2.length && ref - ws2[0][1].last <= (ctx.idleMin || 30) * 60000) { st = 'Working'; cls = 'ok'; where = `${ws2[0][0]} — last scan ${ago(ws2[0][1].last)} ago`; }
       else if (ws2.length) { st = 'Idle'; cls = 'idle'; where = `Last: ${ws2[0][0]} — ${ago(ws2[0][1].last)} ago`; }
       else { st = present ? 'No activity' : '—'; cls = present ? 'none' : 'abs'; where = present ? 'Not seen in Picking / Sortation / Staging / QC / Pallets' : ''; }
-      return { ...r, k, present, st, cls, where, done, rank: { ok: 0, idle: 1, none: 2, abs: 3 }[cls] };
+      const lastT = ws2.length ? ws2[0][1].last : 0;
+      return { ...r, k, present, st, cls, where, done, a, lastT, idleMs: cls === 'idle' ? ref - lastT : 0, nowAt: op ? 'Sortation' : pk ? 'Picking' : cls === 'ok' && ws2.length ? ws2[0][0] : '', rank: { ok: 0, idle: 1, none: 2, abs: 3 }[cls] };
     });
     const pres = rows.filter((r) => r.present || r.cls === 'ok' || r.cls === 'idle').sort((x, y) => x.rank - y.rank || x.name.localeCompare(y.name));
     const abs = rows.filter((r) => !pres.includes(r)).sort((x, y) => (x.today || 'ZZ').localeCompare(y.today || 'ZZ') || x.name.localeCompare(y.name));
     const inList = new Set(list.map((r) => key8(r.id)));
     const others = Object.entries(act).filter(([k, a]) => !inList.has(k) && a.Staging).map(([k, a]) => { const r = R.find((x) => key8(x.id) === k); return { k, name: r ? r.name : (nameFor(k.toLowerCase()).name), team: r ? `${r.sub || r.team} · ${r.shift}` : 'not in attendance sheet', n: a.Staging.n, last: a.Staging.last }; }).sort((x, y) => y.n - x.n);
-    return { R, list, act, rows, pres, abs, others, ref, ago };
+    return { R, list, act, rows, pres, abs, others, ref, ago, subs, wt };
   }
   function whoTab(ctx) {
     const W = whoCompute(ctx);
@@ -1068,6 +1074,42 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       <table><tr><th>Name</th><th>Their team / shift</th><th class="n">Totes</th><th>Last</th></tr>${others.map((o) => `<tr><td><b>${esc(o.name)}</b><div class="id">${esc(o.k)}</div></td><td>${esc(o.team)}</td><td class="n big">${fmt(o.n)}</td><td>${ago(o.last)} ago</td></tr>`).join('')}</table></div>` : ''}
       <div class="card"><h2>🚫 Not present <span>${abs.length} people</span></h2>
       <table><tr><th>Name</th><th>Planned</th><th>Attendance</th></tr>${abs.map((r) => `<tr><td><b>${esc(r.name)}</b><div class="id">${esc(r.id)}</div></td><td>${esc(r.sub || r.team)} · ${esc(r.shift)}</td><td>${att(r)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">Everyone is present</td></tr>'}</table></div>`;
+  }
+  /* ===================== 👥 الناس — الصفحة الأساسية ===================== */
+  const PIC = { Picking: '🛒', Sortation: '🏆', Staging: '📦', QC: '🔍', Pallets: '🚚' };
+  function peopleTab(ctx) {
+    const W = whoCompute(ctx);
+    if (!W) return '<div class="card"><div class="empty">No attendance yet — press "🔄 Refresh" in Minutes so it reads the attendance sheet.</div></div>';
+    const { R, pres, abs, others, ago, subs, wt } = W;
+    const f = LS('ppl_f') || 'all', pf = LS('ppl_p') || 'all';
+    const cnt = (c) => pres.filter((r) => r.cls === c).length;
+    const chip = (id, k, v, l, n, cls = '') => `<button class="chip ${cls} ${v === k ? 'on' : ''}" data-${id}="${k}">${l}${n != null ? ` <b>${n}</b>` : ''}</button>`;
+    const doneP = (r, p) => (r.a[p] ? r.a[p].n : 0) > 0 || r.nowAt === p;
+    let list = pres.filter((r) => (f === 'all' || r.cls === f) && (pf === 'all' || doneP(r, pf)));
+    const ord = { idle: 0, none: 1, ok: 2 };
+    list = list.sort((x, y) => ord[x.cls] - ord[y.cls] || y.idleMs - x.idleMs || x.name.localeCompare(y.name));
+    const badge = { ok: '<span class="st ok">🟢 Working</span>', idle: '<span class="st idle">🟡 Idle</span>', none: '<span class="st none">🔴 No activity</span>' };
+    const nowCell = (r) => r.cls === 'ok' ? `<b>${PIC[r.nowAt] || ''} ${esc(r.nowAt)}</b><div class="sub2">${esc(r.where.replace(/^[^—]*— ?/, ''))}</div>`
+      : r.cls === 'idle' ? `<span class="muted">Last: ${PIC[Object.keys(r.a).sort((x, y) => r.a[y].last - r.a[x].last)[0]] || ''} ${esc(r.where.replace(/^Last: /, '').replace(/ — .*/, ''))}</span>` : '<span class="muted">—</span>';
+    const idleCell = (r) => r.cls === 'idle' ? `<span class="idl ${r.idleMs > 60 * 60000 ? 'late' : ''}">${elapsedStr(r.idleMs)}</span><div class="sub2">since ${new Date(r.lastT).toTimeString().slice(0, 5)}</div>`
+      : r.cls === 'ok' ? '<span class="idl ok">—</span>' : '<span class="muted">all period</span>';
+    const doneCell = (r) => { const ks = Object.keys(r.a); return ks.length ? ks.sort((x, y) => r.a[y].n - r.a[x].n).map((k) => `<span class="pc" title="${esc(k)}">${PIC[k] || ''} ${fmt(r.a[k].n)} <i>${esc(r.a[k].unit)}</i></span>`).join('') : '<span class="muted">nothing yet</span>'; };
+    const teams = [['Stage', 'Stage'], ...subs.filter((x) => x !== 'Stage').map((x) => [x, x]), ['__all', 'All outbound']];
+    return `<div class="card pcard">
+      <div class="phd"><h2>👥 People — ${esc(ROSTER_SHIFT[ctx.key] || 'All shifts')} <span>Activity: ${esc(ctx.label)} · Attendance date: ${esc(R[0].date || '')}</span></h2>
+        <select id="wt" title="Sub-team">${teams.map(([k, l]) => `<option value="${esc(k)}" ${k === wt ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+      <div class="whos"><input id="wq" placeholder="🔎 Search a user, ID or name — e.g. mak50292mts" value="${esc(LS('who_q') || '')}"><button class="y" id="wqb">Show full day</button>${LS('who_q') ? '<button class="g" id="wqc">✕ Clear</button>' : ''}</div>
+      ${LS('who_q') ? `<div id="pcard">${personCard(LS('who_q'), ctx)}</div>` : ''}
+      <div class="chips">${chip('pf', 'all', f, 'Everyone present', pres.length)}${chip('pf', 'ok', f, '🟢 Working', cnt('ok'), 'c-ok')}${chip('pf', 'idle', f, '🟡 Idle', cnt('idle'), 'c-idle')}${chip('pf', 'none', f, '🔴 No activity', cnt('none'), 'c-none')}
+        <span class="sep"></span>${chip('pp', 'all', pf, 'All processes')}${['Picking', 'Sortation', 'Staging', 'QC', 'Pallets'].map((p) => chip('pp', p, pf, `${PIC[p]} ${p}`, pres.filter((r) => doneP(r, p)).length)).join('')}</div>
+      <table class="ptab"><tr><th>Name</th><th>Status</th><th>Working now</th><th>Idle for</th><th>Done today</th></tr>
+      ${list.map((r) => `<tr class="w-${r.cls} prow" data-q="${esc(r.id)}" title="Click for full day"><td><b>${esc(r.name)}</b><div class="id">${esc(r.id)}</div></td><td>${badge[r.cls]}</td><td>${nowCell(r)}</td><td>${idleCell(r)}</td><td>${doneCell(r)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Nobody in this filter</td></tr>'}
+      </table>
+      <p class="note">Idle = worked earlier but nothing scanned for 30+ min (change it in alert settings ⚙️). Click a person to see their full day minute by minute.</p></div>
+      ${others.length ? `<details class="card fold"><summary>➕ Did staging but not in this list <b>${others.length}</b></summary>
+      <table><tr><th>Name</th><th>Their team / shift</th><th class="n">Totes</th><th>Last</th></tr>${others.map((o) => `<tr class="prow" data-q="${esc(o.k)}"><td><b>${esc(o.name)}</b><div class="id">${esc(o.k)}</div></td><td>${esc(o.team)}</td><td class="n big">${fmt(o.n)}</td><td>${ago(o.last)} ago</td></tr>`).join('')}</table></details>` : ''}
+      <details class="card fold"><summary>🚫 Not present <b>${abs.length}</b></summary>
+      <table><tr><th>Name</th><th>Planned</th><th>Attendance</th></tr>${abs.map((r) => `<tr><td><b>${esc(r.name)}</b><div class="id">${esc(r.id)}</div></td><td>${esc(r.sub || r.team)} · ${esc(r.shift)}</td><td>${r.today ? esc(r.today) + ' · ' + esc(PRESENT[r.today] || ABSENT[r.today] || r.today) : 'Not marked'}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">Everyone is present</td></tr>'}</table></details>`;
   }
   function jobsTab(sf, qcT, label) {
     return openJobsCard() + jobsDone(sf) + qcTimes(qcT || [], label);
@@ -1136,7 +1178,7 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
 
   function render() {
     const key = LS('dash_shift') || 'night';
-    let tabNow = LS('dash_tab') || 'sum'; if (tabNow === 'jobs') tabNow = 'sort';
+    let tabNow = LS('dash_tab') || 'people'; if (tabNow === 'jobs') tabNow = 'sort'; if (tabNow === 'who') tabNow = 'people';
     const so = DATA.sort || null, st = DATA.stage || null;
     const sf = so && so.jobs ? forShift(so, key) : null;
     const stAll = ((DATA.stageTotes && DATA.stageTotes.rows) || []).map(([login, name, pid, qty, ds, at, loc]) => ({ login, qty, ds, at, loc, hm: (at || '').slice(11, 16) }));
@@ -1165,39 +1207,34 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
       ${hourChart('🏆 Sortation', 'units', hourly(sf ? sf.jobs.map((j) => ({ hm: j.done, v: j.units })) : []))}
       ${hourChart('📦 Staging', 'totes', hourly(stT.map((t) => ({ hm: t.hm, v: 1 }))))}
       ${hourChart('🔍 QC', 'totes', hourly(qcT.map((t) => ({ hm: t.hm, v: 1 }))))}</div>`;
+    const DL = `<details class="dl"><summary class="g">⬇️ Reports</summary><div class="dlm"><button id="p1">🏆 Sortation heroes</button><button id="p2">📦 Staging heroes</button><button id="p3">📊 Manager summary</button><button class="g" id="p4">Jobs CSV</button></div></details>`;
+    const KP = [
+      kpi('Picking — done', fmt(pkT.reduce((a, j) => a + j.qty, 0)), `units · ${pkT.length} jobs · ${new Set(pkT.map((j) => j.login)).size} pickers`, 'dark'),
+      kpi('Sortation — done', sf ? fmt(sU) : '—', sf ? `units · ${fmt(sTo)} totes · ${sf.jobs.length} jobs · ${esc(shiftLabel(key))}` : 'No data', 'dark'),
+      kpi('Sortation — remaining', DATA.rem ? fmt(DATA.rem.qty) : '—', DATA.rem ? `units · pending ${fmt(DATA.rem.pend)} · in progress ${fmt(DATA.rem.prog)} · live` : 'Run Refresh all in Minutes'),
+      kpi('Staging — done', fmt(stT.length), `totes · ${fmt(stQ)} units · ${stDs} DS · ${esc(shiftLabel(key))}`, 'dark'),
+      kpi('Staging — remaining', st ? st.penTotes : '—', st ? `totes · ${st.penQty} units · ${st.penDs} DS · live` : 'No data'),
+      kpi('QC — done', fmt(qcQ), `units · ${fmt(qcTo)} totes · ${qcIss} issues · ${esc(shiftLabel(key))}`, 'dark'),
+      kpi('Pending Dispatch', DATA.dispatch ? fmt(DATA.dispatch.pallets.reduce((t, r) => t + r[3], 0)) : '—', DATA.dispatch ? `units · ${DATA.dispatch.pallets.length} pallets · live` : 'Run Refresh all in Minutes')];
+    const KSHOW = { sum: [0, 1, 2, 3, 4, 5, 6], pick: [0], sort: [1, 2], stage: [3, 4], qc: [5], disp: [6] }[tabNow] || [];
     $('app').innerHTML = `
-      <header><img src="${LOGO}"><div><h1>CAIID01 Dashboard</h1><div class="sub"><span class="fresh" id="fresh" data-ts="${tsMs(DATA.updatedAt) || ''}"></span> <span id="live" class="live"></span>${so ? ' · sortation ' + esc(so.date || '') : ''}</div></div>
+      <header><img src="${LOGO}"><div><h1>CAIID01 Dashboard</h1><div class="sub"><span class="fresh" id="fresh" data-ts="${tsMs(DATA.updatedAt) || ''}"></span> <span id="live" class="live"></span>${so ? ' · sortation ' + esc(so.date || '') : ''} <span class="msg" id="msg"></span></div></div>
         <div class="ctl">
           <select id="dt" title="Sortation day">${(DATA.dates || []).map((d) => `<option ${so && d === so.date ? 'selected' : ''}>${esc(d)}</option>`).join('') || '<option>—</option>'}</select>
           <select id="sh">${Object.entries(SHIFTS).map(([k, v]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
           ${OT_KEYS[key] ? `<select id="ot" title="Overtime hours added to the end of the shift">${[0, 1, 2, 3, 4].map((h) => `<option value="${h}" ${h === otH() ? 'selected' : ''}>${h ? '+' + h + 'h overtime' : 'No overtime'}</option>`).join('')}</select>` : ''}
           ${key === 'custom' ? `<span>From <input type="time" id="cf" value="${SHIFTS.custom.from}"> to <input type="time" id="ct" value="${SHIFTS.custom.to}"></span>` : ''}
-          <button class="y" id="ref">🔄 Refresh</button>
+          <button class="y" id="ref">🔄 Refresh</button>${DL}
           <button class="icon" id="theme" title="Dark / light">${THEME() === 'dark' ? '☀️' : '🌙'}</button>
           <button class="icon" id="lang" title="عربي / English">${LANG() === 'ar' ? 'EN' : 'عربي'}</button>
           <button class="g" id="out" title="Change sheet">⚙️ Sheet</button>
         </div></header>
       <main>
         ${alertsBar(ALR)}
-        <div class="nav">${[['sum', '📊 Summary'], ['pick', '🛒 Picking'], ['sort', '🏆 Sortation'], ['stage', '📦 Staging'], ['qc', '🔍 QC'], ['disp', '🚚 Dispatch'], ['who', "👥 Who's where"]].map(([k, l]) => `<button class="tab ${tabNow === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
-        <div class="kpis">
-          ${kpi('Picking — done', fmt(pkT.reduce((a, j) => a + j.qty, 0)), `units · ${pkT.length} jobs · ${new Set(pkT.map((j) => j.login)).size} pickers`, 'dark')}
-          ${kpi('Sortation — done', sf ? fmt(sU) : '—', sf ? `units · ${fmt(sTo)} totes · ${sf.jobs.length} jobs · ${esc(shiftLabel(key))}` : 'No data', 'dark')}
-          ${kpi('Sortation — remaining', DATA.rem ? fmt(DATA.rem.qty) : '—', DATA.rem ? `units · pending ${fmt(DATA.rem.pend)} · in progress ${fmt(DATA.rem.prog)} · live` : 'Run Refresh all in Minutes')}
-          ${kpi('Staging — done', fmt(stT.length), `totes · ${fmt(stQ)} units · ${stDs} DS · ${esc(shiftLabel(key))}`, 'dark')}
-          ${kpi('Staging — remaining', st ? st.penTotes : '—', st ? `totes · ${st.penQty} units · ${st.penDs} DS · live` : 'No data')}
-          ${kpi('QC — done', fmt(qcQ), `units · ${fmt(qcTo)} totes · ${qcIss} issues · ${esc(shiftLabel(key))}`, 'dark')}
-          ${kpi('Pending Dispatch', DATA.dispatch ? fmt(DATA.dispatch.pallets.reduce((t, r) => t + r[3], 0)) : '—', DATA.dispatch ? `units · ${DATA.dispatch.pallets.length} pallets · live` : 'Run Refresh all in Minutes')}
-        </div>
+        <div class="nav">${[['people', '👥 People'], ['sum', '📊 Summary'], ['pick', '🛒 Picking'], ['sort', '🏆 Sortation'], ['stage', '📦 Staging'], ['qc', '🔍 QC'], ['disp', '🚚 Dispatch']].map(([k, l]) => `<button class="tab ${tabNow === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
+        ${KSHOW.length ? `<div class="kpis k${KSHOW.length}">${KSHOW.map((i) => KP[i]).join('')}</div>` : ''}
         ${tabNow === 'sum' ? charts : ''}
-        <div class="pdfs" style="${tabNow === 'sum' ? '' : 'display:none'}"><b>⬇️ PDF:</b>
-          <button id="p1">🏆 Sortation heroes</button>
-          <button id="p2">📦 Staging heroes</button>
-          <button id="p3">📊 Manager summary</button>
-          <button class="g" id="p4">Jobs CSV</button>
-          <span class="msg" id="msg"></span>
-        </div>
-        ${tabNow === 'who' ? whoTab({ stT, sf, qcT, label: shiftLabel(key), key, date: selDate })
+        ${tabNow === 'people' ? peopleTab({ stT, sf, qcT, label: shiftLabel(key), key, date: selDate, idleMin: acfg().idle })
           : tabNow === 'sort' ? openJobsCard() + `<div class="card" style="margin-top:14px"><h2>🏆 Sortation productivity <span>${sf ? esc(sf.date || '') + ' · ' + esc(sf.shiftLabel) : ''}</span></h2>
             <table><tr><th class="n">#</th><th>Sorter</th><th class="n">Jobs</th><th class="n">Totes</th><th class="n">Units</th><th></th></tr>${sRows}</table></div>` + jobsDone(sf)
           : tabNow === 'stage' ? stageTab({ stT, gRows, key, label: shiftLabel(key) })
@@ -1206,7 +1243,6 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
           : tabNow === 'pick' ? pickTab({ pkT, key, date: selDate, label: shiftLabel(key) })
           : tabNow === 'disp' ? dispTab({ key, date: selDate, label: shiftLabel(key) })
           : summaryLists({ sp, gp, qp, pkT })}
-        <p class="note">Data comes from the DASH BOARD STAGE sheet. It updates when the Minutes Central script runs "🔄 Refresh all" (by hand or every 20 minutes); this page checks the sheet every minute and shows new numbers by itself. Pick a day from the list to see earlier days.</p>
       </main>`;
     $('sh').onchange = () => { LS('dash_shift', $('sh').value); render(); };
     if ($('ot')) $('ot').onchange = () => { LS('dash_ot', $('ot').value); render(); };
@@ -1226,6 +1262,9 @@ ${dispRows.map((r) => `<tr><td class="m">${esc(r.ds)}</td><td>${esc(DS_NAMES[r.d
     if ($('wt')) $('wt').onchange = () => { LS('who_team', $('wt').value); render(); };
     if ($('wqb')) { const go = () => { LS('who_q', $('wq').value.trim()); render(); }; $('wqb').onclick = go; $('wq').onkeydown = (e) => { if (e.key === 'Enter') go(); }; }
     if ($('wqc')) $('wqc').onclick = () => { LS('who_q', ''); render(); };
+    document.querySelectorAll('[data-pf]').forEach((b) => (b.onclick = () => { LS('ppl_f', b.dataset.pf); render(); }));
+    document.querySelectorAll('[data-pp]').forEach((b) => (b.onclick = () => { LS('ppl_p', b.dataset.pp); render(); }));
+    document.querySelectorAll('.prow').forEach((tr) => (tr.onclick = () => { LS('who_q', tr.dataset.q); render(); const c = $('pcard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
     document.querySelectorAll('.pick').forEach((b) => (b.onclick = () => { LS('who_q', b.dataset.q); render(); }));
     if (key === 'custom') {
       const upd = () => { SHIFTS.custom.from = $('cf').value || '00:00'; SHIFTS.custom.to = $('ct').value || '23:59'; LS('dash_cf', SHIFTS.custom.from); LS('dash_ct', SHIFTS.custom.to); render(); };
