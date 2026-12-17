@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      4.7
+// @version      4.8
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @match        https://dashborad-stage.iafify.workers.dev/*
@@ -193,28 +193,39 @@
       GM_setValue('names', map);
       GM_setValue('namesAt', new Date().toLocaleString('en-GB'));
       GM_setValue('namesAtMs', Date.now());
+      resetNames();
       status(`اتحمّل ${Object.keys(map).length} اسم ✔`);
     } else {
       status('مقدرتش أوصل للشيت — هستخدم آخر نسخة محفوظة');
     }
     return ok > 0;
   }
-  function nameFor(login) {
-    const key = login.slice(0, 8).toUpperCase();
-    if (EXTRA_NAMES[key]) return { id: login, name: EXTRA_NAMES[key], found: true };
-    const saved = GM_getValue('names', {});
+  // فهرس الأسامي بيتبني مرة واحدة (مش مع كل اسم) — ده كان سبب التهنيج
+  let NAME_IDX = null, NAME_IDX_AT = 0;
+  const resetNames = () => { NAME_IDX = null; };
+  function nameIndex() {
+    if (NAME_IDX && Date.now() - NAME_IDX_AT < 5 * 60000) return NAME_IDX;
     const map = {};
-    for (const [k, v] of Object.entries(FALLBACK_NAMES)) map[k] = { id: k, name: v };
-    Object.assign(map, saved);
-    // كمان أسامي شيت الحضور اللي بتتقري في كل "حدّث كله" (فيها الناس الجديدة)
+    for (const [k, v] of Object.entries(FALLBACK_NAMES)) map[k.toUpperCase()] = { id: k, name: v };
+    for (const [k, v] of Object.entries(GM_getValue('names', {}))) map[k.toUpperCase()] = v;
+    // أسامي شيت الحضور اللي بتتقري مع كل تحديث (فيها الناس الجديدة)
     const ro = GM_getValue('lastRoster', null);
     if (ro && ro.rows) for (const r of ro.rows) if (r[0] && r[1]) map[r[0].toUpperCase()] = { id: r[0].toUpperCase(), name: r[1] };
-    // نفضّل نفس الحروف الأولى من الاسم لو فيه أكتر من ID بنفس الرقم
-    const cands = Object.keys(map).filter((k) => k.toUpperCase().startsWith(key)); // من غير ما يفرق capital/small (فيه IDs مكتوبة mak03684maz)
-    if (cands.length) {
+    const idx = {};
+    for (const [k, v] of Object.entries(map)) (idx[k.slice(0, 8)] ||= []).push([k, v]);
+    NAME_IDX = idx; NAME_IDX_AT = Date.now();
+    return idx;
+  }
+  function nameFor(login) {
+    login = String(login || '');
+    const key = login.slice(0, 8).toUpperCase();
+    if (EXTRA_NAMES[key]) return { id: login, name: EXTRA_NAMES[key], found: true };
+    const cands = nameIndex()[key];
+    if (cands && cands.length) {
+      // نفضّل نفس أول حرف بعد الرقم لو فيه أكتر من ID بنفس الرقم
       const ini = login.slice(8, 9).toUpperCase();
-      const best = cands.find((k) => k.slice(8, 9).toUpperCase() === ini) || cands[0];
-      return { id: map[best].id, name: titleCase(map[best].name), found: true };
+      const best = cands.find(([k]) => k.slice(8, 9) === ini) || cands[0];
+      return { id: best[1].id, name: titleCase(best[1].name), found: true };
     }
     return { id: login, name: login + ' (مش في الشيت)', found: false };
   }
@@ -1072,9 +1083,15 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
   }
 
   async function pushData() {
-    try { const ro = await fetchRoster(); if (ro) GM_setValue('lastRoster', ro); } catch (e) { console.warn('roster', e); }
-    // الأسامي بتتحدّث لوحدها مرة كل 6 ساعات
-    if (Date.now() - GM_getValue('namesAtMs', 0) > 6 * 3600000) { try { await refreshNames(); } catch (e) { console.warn('names', e); } }
+    // الحضور (وفيه الأسامي الجديدة) بيتقري مرة كل 30 دقيقة بس، وبحد أقصى 12 ثانية — علشان ما يأخّرش التحديث
+    const ro0 = GM_getValue('lastRoster', null);
+    if (!ro0 || Date.now() - (GM_getValue('rosterAtMs', 0)) > 30 * 60000) {
+      status('👥 بيقرا شيت الحضور...');
+      try {
+        const ro = await Promise.race([fetchRoster(), new Promise((r) => setTimeout(() => r(null), 12000))]);
+        if (ro) { GM_setValue('lastRoster', ro); GM_setValue('rosterAtMs', Date.now()); resetNames(); }
+      } catch (e) { console.warn('roster', e); }
+    }
     return pushDataNow();
   }
   function pushDataNow() {
