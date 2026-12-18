@@ -704,6 +704,16 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(d);
     const g = (x) => (f.find((y) => y.type === x) || {}).value; return `${g('year')}-${g('month')}-${g('day')} ${g('hour') === '24' ? '00' : g('hour')}:${g('minute')}:${g('second')}`;
   }
+
+  /* شكل بروفشنال: نشيل الإيموجي من العناوين والتابات والزراير والشارات، ونحوّل الميداليات لأرقام */
+  const EMO = /(?:[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2190}-\u{21FF}\u{2300}-\u{23FF}]\uFE0F?(?:\u200D[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]\uFE0F?)*)\s*/gu;
+  function proLook(root) {
+    root.querySelectorAll('.tab, h2, h3, .chip, .st, .al, summary, .kpi .k, .pt, .t, .bkt, button, th, .sbox .t, .wbox .t, .ct, .hc b, .pv small, .tips li, .pc, .alh').forEach((el) => {
+      if (!el.textContent.replace(EMO, '').trim()) return; // زرار أيقونة بس — نسيبه
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { if (/[↔✅]/.test(n.nodeValue) && el.classList.contains('ag')) continue; const v = n.nodeValue.replace(EMO, ''); if (v !== n.nodeValue) n.nodeValue = v; }
+    });
+    root.querySelectorAll('td').forEach((td) => { const t = td.textContent.trim(); const i = ['🥇', '🥈', '🥉'].indexOf(t); if (i >= 0) td.innerHTML = `<span class="rk${i + 1}">${i + 1}</span>`; });
+  }
   const toMin = (hm) => { const m = String(hm || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
   const durOf = (j) => { const s = toMin(j.started || j.created), e = toMin(j.done); /* من Job Started (لو مش موجود: Created) */ if (s === null || e === null) return null; return e >= s ? e - s : e + 1440 - s; };
   const hmStr = (m) => m === null || m === undefined ? '—' : (m >= 60 ? `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, '0')}m` : `${Math.round(m)}m`);
@@ -1589,7 +1599,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     if ($('ot')) $('ot').onchange = () => { LS('dash_ot', $('ot').value); render(); };
     // 🥇🥈🥉 لأول 3 في أي جدول ترتيب
     document.querySelectorAll('#app table').forEach((t) => { const th = t.querySelector('th'); if (!th || th.textContent.trim() !== '#') return; t.querySelectorAll('tr').forEach((tr) => { const td = tr.querySelector('td.n'); if (td && tr.firstElementChild === td && /^[123]$/.test(td.textContent.trim())) { td.textContent = ['🥇', '🥈', '🥉'][+td.textContent.trim() - 1]; td.classList.add('medal'); } }); });
-    tickFresh(); showLive(); translatePage();
+    tickFresh(); showLive(); translatePage(); proLook($('app'));
     document.querySelectorAll('.al[data-go]').forEach((e) => (e.onclick = () => { LS('dash_tab', e.dataset.go); render(); window.scrollTo(0, 0); }));
     $('acfg').onclick = alertSettings;
     $('anot').onclick = async () => {
