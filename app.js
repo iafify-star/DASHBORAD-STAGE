@@ -962,11 +962,74 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     for (const [en, ar] of AR_PHRASES) if (t.includes(en)) t = t.split(en).join(ar);
     return t.replace(AR_WRE, (w) => AR_WORDS[w]);
   }
+  const EN_PHRASES = [
+    ['الحساب: اللي فاضل ÷ (سرعة الفرد آخر ساعة × الوقت الفاضل). رقم تقريبي للمساعدة في القرار.', 'How it works: remaining ÷ (per-person speed in the last hour × time left). An estimate to help you decide.'],
+    ['التوزيع الحالي كفاية — كله هيخلص قبل آخر الوردية', 'Current staffing is enough — everything finishes before the end of the shift'],
+    ['الوردية خلصت أو لسه ما بدأتش', 'The shift has ended or not started yet'],
+    ['ومحدش شغال عليه آخر ساعة', 'and nobody worked on it in the last hour'],
+    ['كمان علشان يخلص قبل', 'more to finish before'],
+    ['ممكن تنقلهم لـ', 'you can move them to'],
+    ['ابعت الواقفين لـ', 'Send the idle people to'],
+    ['توزيع الناس المقترح', 'Suggested staffing'],
+    ['فاضل في الوردية', 'Shift time left'],
+    ['السرعة آخر ساعة:', 'Speed last hour:'],
+    ['هيخلص بعد:', 'Done in:'],
+    ['شغالين:', 'Working:'],
+    ['محتاج:', 'Needed:'],
+    ['فيه زيادة', 'has extra'],
+    ['فاضل فيه', 'still has'],
+    ['/ساعة', '/h'],
+    ['للفرد', 'per person'],
+    ['فاضلة', 'left'],
+    ['محتاج', 'needs'],
+    [' لحد ', ' until '],
+    ['(لحد', '(until'],
+    ['الرقم الكبير = شغالين دلوقتي في القسم، والصغير = المخطط حسب التوزيع. ✅ في قسمه · 🌅 في قسم أول الوردية · ↔️ بيساعد في حتة تانية (عادي — مش تنبيه).', 'Big number = working in the section now, small = planned. ✅ in their section · 🌅 in their early-shift section · ↔️ helping elsewhere (normal — not an alert).'],
+    ['التوزيع بيتحفظ على الجهاز ده (المتصفح ده). "ممكن يشتغل كمان في" = أقسام مسموح يتنقل لها من غير ما يتعلم ↔️. نسبة الشغل تقريبية (كل 20 قطعة ≈ توت).', 'The assignment is saved on this browser. "Can also work in" = sections they may move to without the ↔️ mark. Work share is approximate (20 units ≈ 1 tote).'],
+    ['أول الوردية (لو قسمه هادي)', 'Early shift (if their section is quiet)'],
+    ['ممكن يشتغل كمان في', 'Can also work in'],
+    ['دلوقتي أول الوردية', 'Now: early shift'],
+    ['أول الوردية = أول', 'Early shift = first'],
+    ['التوزيع الأساسي', 'Basic assignment'],
+    ['التوزيع العادي', 'Normal assignment'],
+    ['القسم الأساسي', 'Main section'],
+    ['شغال فين دلوقتي', 'Working now'],
+    ['شغله النهارده', "Today's work"],
+    ['لسه ما بدأش', 'Not started yet'],
+    ['— اختار —', '— choose —'],
+    ['زي الأساسي', 'Same as main'],
+    ['حاجة تانية', 'Other'],
+    ['مظبوط', 'On plan'],
+    ['ناقص', 'short'],
+    ['زيادة', 'extra'],
+    ['الاسم', 'Name'],
+    ['غايب', 'Absent'],
+    ['واقف', 'Idle'],
+    ['(أول ', '(first '],
+    ['ساعة', 'h'],
+    ['السورتيشن', 'Sortation'],
+    ['الاستيدج', 'Staging'],
+    ['استيدج', 'Staging'],
+    ['سورت', 'Sortation'],
+    ['بيك', 'Picking'],
+    ['ميرج', 'Merge'],
+    ['ديسباتش', 'Dispatch'],
+    ['قطعة', 'units'],
+    ['توت', 'totes'],
+    ['الرسالة اتنسخت', 'Message copied'],
+    ['س ', 'h ']
+  ];
   function translatePage(root) {
     const ar = LANG() === 'ar';
     document.documentElement.setAttribute('dir', ar ? 'rtl' : 'ltr');
     document.documentElement.setAttribute('lang', ar ? 'ar' : 'en');
-    if (!ar) return;
+    if (!ar) { // وضع الإنجليزي: نترجم الكلام اللي مكتوب عربي في الكود (التوزيع واقتراح التوزيع)
+      const r0 = root || document.getElementById('app'); if (!r0) return;
+      const w0 = document.createTreeWalker(r0, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (/[\u0600-\u06FF]/.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+      const ns = []; while (w0.nextNode()) ns.push(w0.currentNode);
+      for (const n of ns) { let t = n.nodeValue; for (const [a, b] of EN_PHRASES) if (t.includes(a)) t = t.split(a).join(b); t = t.replace(/(\d+)د/g, '$1m').replace(/،/g, ','); if (t !== n.nodeValue) n.nodeValue = t; }
+      return;
+    }
     const r = root || document.getElementById('app'); if (!r) return;
     const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement && n.parentElement.closest('.id,.mono,script,style') ? NodeFilter.FILTER_REJECT : /[A-Za-z]/.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
     const nodes = []; while (w.nextNode()) nodes.push(w.currentNode);
@@ -1168,7 +1231,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     if (short.length && idle.length) tips.push(`<li>🟡 ابعت الواقفين لـ <b>${short[0].label}</b>: ${idle.slice(0, 6).map((r) => esc(r.name.split(' ').slice(0, 2).join(' '))).join('، ')}${idle.length > 6 ? ` و${idle.length - 6} كمان` : ''}</li>`);
     for (const x of extra) if (short.length) tips.push(`<li>${x.icon} <b>${x.label}</b> فيه زيادة <b>${-x.diff}</b> — ممكن تنقلهم لـ ${short[0].label}</li>`);
     if (!tips.length) tips.push(left ? '<li class="good">✅ التوزيع الحالي كفاية — كله هيخلص قبل آخر الوردية</li>' : '<li>⏸️ الوردية خلصت أو لسه ما بدأتش</li>');
-    return `<div class="card plan" dir="rtl"><h2>🧭 توزيع الناس المقترح <span>فاضل في الوردية ${dur(left)} (لحد ${esc(endHm)})</span></h2>
+    return `<div class="card plan"><h2>🧭 توزيع الناس المقترح <span>فاضل في الوردية ${dur(left)} (لحد ${esc(endHm)})</span></h2>
       <div class="pgrid">${P.map((x) => `<div class="pbox ${x.diff > 0 || (x.need == null && x.remaining && !x.people) ? 'bad' : x.need == null ? 'na' : 'ok'}"><div class="pt">${x.icon} ${x.label}</div>
         <div class="pv">${fmt(x.remaining)} <small>${x.unit} فاضلة</small></div>
         <div class="pl">السرعة آخر ساعة: <b>${fmt(x.rate)}</b> ${x.unit}/ساعة · <b>${x.per ? fmt(x.per) : '—'}</b> للفرد</div>
@@ -1401,7 +1464,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
         <td><div class="exs">${SECS.filter((k) => k !== g.main).map((k) => `<label class="ex"><input type="checkbox" class="asgx" data-k="${esc(r.k)}" value="${k}" ${(g.extra || []).includes(k) ? 'checked' : ''}>${SEC_AR[k].split(' ')[0]}</label>`).join('')}</div></td>
         <td>${r.cls === 'ok' ? `${s2 ? `<span class="ag ${s2.cls}">${s2.tag}</span> ` : ''}<b>${SEC_AR[r.nowAt] || esc(r.nowAt)}</b>` : r.cls === 'idle' ? `<span class="muted">🟡 واقف ${elapsedStr(r.idleMs)}</span>` : r.present ? '<span class="muted">لسه ما بدأش</span>' : '<span class="muted">غايب</span>'}</td>
         <td>${sh.length ? sh.map(([k, pc, v]) => `<span class="pc ${k === g.main ? 'mn' : ''}" title="${fmt(v.n)} ${v.unit}">${SEC_AR[k] || k} ${pc}%</span>`).join('') : '<span class="muted">—</span>'}</td></tr>`; }).join('');
-    return `<div class="card" dir="rtl"><div class="phd"><h2>🗂️ التوزيع الأساسي <span>${early ? `🌅 دلوقتي أول الوردية (أول ${earlyH()} ساعة)` : 'التوزيع العادي'}</span></h2>
+    return `<div class="card"><div class="phd"><h2>🗂️ التوزيع الأساسي <span>${early ? `🌅 دلوقتي أول الوردية (أول ${earlyH()} ساعة)` : 'التوزيع العادي'}</span></h2>
       <label class="muted">أول الوردية = أول <select id="earlyh">${[0, 1, 2, 3, 4].map((h) => `<option ${h === earlyH() ? 'selected' : ''}>${h}</option>`).join('')}</select> ساعة</label></div>
       <div class="sgrid">${box}</div>
       <p class="note">الرقم الكبير = شغالين دلوقتي في القسم، والصغير = المخطط حسب التوزيع. ✅ في قسمه · 🌅 في قسم أول الوردية · ↔️ بيساعد في حتة تانية (عادي — مش تنبيه).</p>
