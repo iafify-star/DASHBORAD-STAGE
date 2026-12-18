@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      5.1
+// @version      5.2
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @match        https://dashborad-stage.iafify.workers.dev/*
@@ -17,6 +17,7 @@
 // @connect      googleusercontent.com
 // @connect      script.google.com
 // @connect      script.googleusercontent.com
+// @connect      minutes-aistudio.noon.team
 // @updateURL    https://raw.githubusercontent.com/iafify-star/DASHBORAD-STAGE/main/userscript/noon-minutes-dashboard.user.js
 // @downloadURL  https://raw.githubusercontent.com/iafify-star/DASHBORAD-STAGE/main/userscript/noon-minutes-dashboard.user.js
 // ==/UserScript==
@@ -123,7 +124,7 @@
     <div class="hd"><img src="${LOGO}"><div><b>CAIID01</b><small id="nm-last">آخر تحديث: ${esc(GM_getValue('lastRefresh', '—'))}</small></div><button class="x" id="nm-min" title="صغّر">—</button></div>
     <div id="nm-body">
       <div id="nm-btns" style="display:flex;flex-direction:column;gap:6px"></div>
-      <div class="steps" id="nm-steps"><span>سورت</span><span>استيدج</span><span>ديسباتش</span><span>QC</span><span>بيك</span></div>
+      <div class="steps" id="nm-steps"><span>سورت</span><span>استيدج</span><span>ديسباتش</span><span>QC</span><span>بيك</span><span>ميرج</span></div>
       <div id="nm-status" class="st"></div>
       <div class="auto">⏱️ تلقائي<div class="seg" id="nm-seg"></div></div>
       <div class="nx" id="nm-auto"></div>
@@ -907,12 +908,12 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const N = (n) => Number(n || 0).toLocaleString('en-US');
     const human = new Date(date + 'T12:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
     const errs = [];
-    const AR_STEP = { Sortation: 'السورتيشن', Staging: 'الاستيدج', Dispatch: 'الديسباتش', QC: 'الـ QC', Picking: 'البيكينج' };
+    const AR_STEP = { Sortation: 'السورتيشن', Staging: 'الاستيدج', Dispatch: 'الديسباتش', QC: 'الـ QC', Picking: 'البيكينج', Merges: 'الميرج' };
     const mainBtn = panel.querySelector('#nm-btns button.main');
     if (mainBtn) { mainBtn.disabled = true; mainBtn.textContent = '⏳ بيحدّث...'; }
     panel.classList.add('busy');
     const badSteps = [];
-    const step = (i, name) => { setSteps(i, badSteps); status(`بيقرا ${AR_STEP[name] || name}... (${i}/5)`); GM_setValue('pushStage', `${i}/5 ${name}|` + Date.now()); };
+    const step = (i, name) => { setSteps(i, badSteps); status(`بيقرا ${AR_STEP[name] || name}... (${i}/6)`); GM_setValue('pushStage', `${i}/6 ${name}|` + Date.now()); };
     try {
       step(1, 'Sortation');
       try {
@@ -940,10 +941,12 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
       try { await fetchQcApi(date); } catch (e) { console.warn(e); errs.push('الـ QC'); badSteps.push(4); }
       step(5, 'Picking');
       try { await fetchPicking(date); } catch (e) { console.warn(e); errs.push('البيكينج'); badSteps.push(5); }
+      step(6, 'Merges');
+      try { await fetchMerges(); } catch (e) { console.warn(e); errs.push('الميرج'); badSteps.push(6); }
       GM_setValue('lastRefresh', now());
       if (GM_getValue('syncUrl', '')) { status('☁️ بيرفع للموقع...'); const ok = await pushData(); if (!ok) errs.push('الرفع للموقع'); }
       const t = new Date().toTimeString().slice(0, 5);
-      setSteps(6, badSteps);
+      setSteps(7, badSteps);
       status(errs.length ? `⚠ اتحدّث ${t} — ما اتقراش: ${errs.join('، ')}` : `✔ اتحدّث ${t}${auto ? ' (تلقائي)' : ''}`);
       const la = panel.querySelector('#nm-last'); if (la) la.textContent = `آخر تحديث: ${t}`;
     } finally {
@@ -1100,7 +1103,9 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const releases = { at: dp ? dp.at : '', rows: Object.entries(rel).map(([pal, [login, at, ds, qty, totes]]) => { const n = nameFor(login || ''); return [pal, login, n.name, n.id, at, ds, DS_NAMES[ds] || '', qty, totes]; }) };
     const pk = GM_getValue('lastPick', null);
     const pick = pk ? { at: pk.at, date: pk.date, rows: pk.rows.map(([job, login, type, zone, stt, qty, cr, cl]) => { const n = nameFor(login); return [job, login, n.name, n.id, type, zone, stt, qty, cr, cl]; }) } : null;
-    return { sort, sortOpen, stage: st, stageTotes, summary, dispatch: dp, qc: qcOut, roster: GM_getValue('lastRoster', null), releases, pick };
+    const mg = GM_getValue('lastMerges', null);
+    const merges = mg ? { at: mg.at, src: mg.src, rows: mg.rows.map((r) => { const n = nameFor(r[3]); return [...r, n.name, n.id]; }) } : null;
+    return { sort, sortOpen, stage: st, stageTotes, summary, dispatch: dp, qc: qcOut, roster: GM_getValue('lastRoster', null), releases, pick, merges };
   }
   /* ===================== الحضور (مين حاضر النهارده) — من شيت Attendance – CAIID01 Warehouse ===================== */
   function gvizRaw(sheet, tab, range, tq) {
@@ -1122,6 +1127,34 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     if (!rows.length) return null;
     const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     return { date: iso, at: new Date().toLocaleString('en-GB'), rows: rows.map((r) => r.slice(0, 7).map((x) => (x || '').trim())) };
+  }
+
+  /* ===================== الميرج (Partial + Full) — من PACE Live Performance في AI Studio ===================== */
+  const MERGE_WH = ['CAIID01', 'CAIID02'];
+  const MON = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
+  function mergeAt(t) { // "Dec 18 06:13" (توقيت مصر) → "2026-12-18 06:13"
+    const m = String(t || '').match(/^(\w{3}) (\d{1,2}) (\d{1,2}):(\d{2})/); if (!m || !MON[m[1]]) return '';
+    const now = new Date(); let y = now.getFullYear(); if (MON[m[1]] > now.getMonth() + 2) y--;
+    return `${y}-${String(MON[m[1]]).padStart(2, '0')}-${m[2].padStart(2, '0')} ${m[3].padStart(2, '0')}:${m[4]}`;
+  }
+  function fetchMerges() {
+    return new Promise((res, rej) => GM_xmlhttpRequest({
+      method: 'GET', url: 'https://minutes-aistudio.noon.team/chat/apps/pace_live_performance', timeout: 90000,
+      onload: (r) => {
+        let j; try { j = JSON.parse(r.responseText); } catch (e) { return rej(new Error('merges: مش JSON (محتاج تسجّل دخول AI Studio؟) HTTP ' + r.status)); }
+        const d = (j && j.data) || {}, rows = [];
+        for (const [type, src] of [['partial', d.merge_raw_partial], ['full', d.merge_raw_full]]) {
+          for (const wh of MERGE_WH) for (const x of ((src || {})[wh] || [])) {
+            const login = String(x.by || '').split('@')[0];
+            rows.push([type, wh, mergeAt(x.t), login, x.st || '', x.ss || '', x.dt || '', x.ds || '', x.pb || '', +x.q || 0]);
+          }
+        }
+        if (!rows.length && !d.merge_raw_partial) return rej(new Error('merges: مفيش داتا'));
+        GM_setValue('lastMerges', { at: new Date().toLocaleString('en-GB'), src: (d.merge_meta && d.merge_meta.last_run) || '', rows });
+        res(rows.length);
+      },
+      onerror: () => rej(new Error('merges: مفيش اتصال')), ontimeout: () => rej(new Error('merges: وقت')),
+    }));
   }
 
   async function pushData() {

@@ -17,7 +17,7 @@
  */
 
 // بيمسح صفوف التاريخ ده ويكتب الجديدة — كله في كتابة واحدة (أسرع بكتير من مسح صف صف)
-const CODE_VERSION = '4.3'; // رقم نسخة الكود — بيظهر لما تفتح لينك الـ Web app
+const CODE_VERSION = '4.4'; // رقم نسخة الكود — بيظهر لما تفتح لينك الـ Web app
 
 function replaceDay(sh, date, rows) {
   const last = sh.getLastRow(), ncol = Math.max(sh.getLastColumn(), rows[0].length);
@@ -127,6 +127,16 @@ function doPost(e) {
       // r = [login, name, pid, qty, startedAt, status, missing, excess, damaged, lead, job, tote]
       const rows = d.qc.rows.map((r) => [date, at, r[0], r[2], r[1], r[9] ? 'Y' : '', r[10] || '', r[11] || '', r[3], r[4] || '', r[5] || '', r[6], r[7], r[8]]);
       replaceDay(sh, date, rows);
+    }
+
+    // ---------- Merges (Partial + Full merges من PACE — آخر يومين، بيتكتب من جديد كل مرة) ----------
+    if (d.merges && d.merges.rows) {
+      const H = ['Type', 'Warehouse', 'Merged At', 'Login', 'Source Tote', 'Source Status', 'Dest Tote', 'Dest Status', 'Barcode', 'Qty', 'Name', 'Staff ID', 'Read At', 'PACE Run'];
+      const sh = ss.getSheetByName('Merges') || ss.insertSheet('Merges');
+      sh.clearContents();
+      sh.getRange(1, 1, 1, H.length).setValues([H]);
+      const rows = d.merges.rows.map((r) => r.slice(0, 12).concat([d.merges.at || now, d.merges.src || '']).map((x) => String(x == null ? '' : x)));
+      if (rows.length) sh.getRange(2, 1, rows.length, H.length).setNumberFormat('@').setValues(rows);
     }
 
     // ---------- Summary ----------

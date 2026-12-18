@@ -626,7 +626,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
 
   const sheetIdOf = (s) => { const m = String(s || '').match(/\/d\/([a-zA-Z0-9_-]{20,})/); return m ? m[1] : String(s || '').trim(); };
   function showLogin(err) {
-    $('app').innerHTML = `<div class="login"><img src="${LOGO}"><h1>CAIID01 Dashboard</h1>
+    $('app').innerHTML = `<div class="login"><img src="${LOGO}"><h1>Warehouse Operations Dashboard</h1>
       <p>Paste the DASH BOARD STAGE sheet link (once per device)</p>
       <input id="sheet" placeholder="https://docs.google.com/spreadsheets/d/..." value="${esc(LS('dash_sheet') || CFG.SHEET || '')}">
       <button id="go">Open</button><div class="err">${esc(err || '')}</div></div>`;
@@ -650,7 +650,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     if (!id) return silent ? null : showLogin();
     if (!silent) $('app').innerHTML = '<div class="loading">Loading data from the sheet...</div>';
     try {
-      const [sum, jobs, totes, disp, qc, sopen, roster, rels, picks] = await Promise.all([tab(id, 'Summary'), tab(id, 'Sort_Jobs'), tab(id, 'Staging_Totes'), tab(id, 'Dispatch_Pallets').catch(() => []), tab(id, 'QC_Totes').catch(() => []), tab(id, 'Sort_Open').catch(() => []), tab(id, 'Roster').catch(() => []), tab(id, 'Pallet_Releases').catch(() => []), tab(id, 'Picking_Jobs').catch(() => [])]);
+      const [sum, jobs, totes, disp, qc, sopen, roster, rels, picks, mrg] = await Promise.all([tab(id, 'Summary'), tab(id, 'Sort_Jobs'), tab(id, 'Staging_Totes'), tab(id, 'Dispatch_Pallets').catch(() => []), tab(id, 'QC_Totes').catch(() => []), tab(id, 'Sort_Open').catch(() => []), tab(id, 'Roster').catch(() => []), tab(id, 'Pallet_Releases').catch(() => []), tab(id, 'Picking_Jobs').catch(() => []), tab(id, 'Merges').catch(() => [])]);
       const S = Object.fromEntries(sum.map((r) => [r.Key, r.Value]));
       // التحديث التلقائي: لو الشيت ما اتغيرش، أو انت بتكتب في البحث، ما نعيدش رسم الصفحة
       if (silent && DATA && S.updatedAt === DATA.updatedAt) return;
@@ -674,6 +674,8 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
         open: sopen.filter((r) => /^SJ/.test(r['Sorting ID'] || '')).map((r) => ({ id: r['Sorting ID'], login: r.Login, name: r.Name, pid: r['Staff ID'], lead: r.Lead === 'Y', createdAt: normAt(r['Created At']), startedAt: normAt(r['Started At']), total: num(r['Total Qty']), sorted: num(r['Sorted Qty']), pending: num(r['Pending Qty']), readAt: r['Read At'] })),
         roster: roster.filter((r) => /^[A-Za-z]{3}\d{5}/.test(r['Employee ID'] || '')).map((r) => ({ id: r['Employee ID'], name: r.Name, team: r.Team || '', sub: r['Sub-Team'] || '', shift: r.Shift || '', active: r.Status || '', today: (r.Today || '').toUpperCase(), date: r.Date, readAt: r['Read At'] })),
         releases: rels.filter((r) => /^FPIC|^\w{6,}$/.test(r['Pallet ID'] || '') && r.Login).map((r) => ({ pallet: r['Pallet ID'], login: r.Login, name: r.Name, pid: r['Staff ID'], at: normAt(r['Released At']), ds: r['DS Code'], branch: r.Branch, qty: num(r.Qty), totes: num(r.Totes) })),
+        merges: mrg.filter((r) => r.Login && r['Merged At']).map((r) => ({ type: r.Type, wh: r.Warehouse, at: normAt(r['Merged At']), login: r.Login, st: r['Source Tote'], ss: r['Source Status'], dt: r['Dest Tote'], ds: r['Dest Status'], pb: r.Barcode, q: num(r.Qty) })),
+        mergeRun: (mrg[0] || {})['PACE Run'] || '',
         pick: picks.filter((r) => /^PJ/.test(r['Picking Job'] || '') && r.Login).map((r) => ({ job: r['Picking Job'], login: r.Login, name: r.Name, pid: r['Staff ID'], type: r.Type, zone: r.Zone, status: r.Status || '', qty: num(r.Qty), cr: normAt(r['Created At']), cl: normAt(r['Closed At']) })),
         qcInfo: S.qcAt ? { at: S.qcAt, sys: S.qcSystematicQty, pct: S.qcCompletePct, date: S.qcDate } : null,
         rem: S.sortPendingQty !== undefined && S.sortPendingQty !== '' ? { pend: num(S.sortPendingQty), prog: num(S.sortInProgQty), qty: num(S.sortPendingQty) + num(S.sortInProgQty), at: S.sortCardsAt } : null,
@@ -908,6 +910,8 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   const LANG = () => LS('dash_lang') || 'en';
   // جمل كاملة الأول (الأطول قبل الأقصر)، وبعدين كلمات
   const AR_PHRASES = [
+    ['📤 Release', '📤 الريليز'], ['📤 Pallet release', '📤 بالتات الريليز'], ['Pallets released per hour', 'بالتات ريليز في الساعة'], ['Pallets released', 'بالتات ريليز'], ['Latest releases', 'آخر الريليز'], ['Released by', 'عمل ريليز'],
+    ['🔀 Merges', '🔀 الميرج'], ['Partial merges', 'بارشيال ميرج'], ['Full merges', 'فول ميرج'], ['Merge lines per hour', 'سطور الميرج في الساعة'], ['Merge lines', 'سطور الميرج'], ['Totes emptied', 'توتس فضيت'], ['Units moved', 'قطع اتنقلت'], ['By person', 'حسب الشخص'], ['Latest lines', 'آخر السطور'], ['Dest totes', 'توتس اتملت'], ['First → last', 'أول ← آخر'],
     ['🗂️ Assignment', '🗂️ التوزيع'], ['stopped ', 'واقف '], ['helping · main ', 'بيساعد · أساسي '], ['Last: ', 'آخر حاجة: '], [' at ', ' الساعة '], ['more stopped', 'كمان واقفين'],
     ['👥 People', '👥 الناس'], ['People —', 'الناس —'], ['All shifts', 'كل الورديات'], [' job open for ', ' جوبة مفتوحة من '], ['last scan ', 'آخر سكان من '], ['since ', 'من '], ['Activity: ', 'النشاط: '], ['Attendance date: ', 'الحضور: '],
     ['Everyone present', 'كل الحاضرين'], ['All processes', 'كل العمليات'], ['Working now', 'شغال فين دلوقتي'], ['Idle for', 'واقف بقاله'], ['Done today', 'عمل النهارده'], ['All outbound', 'كل الأوت باوند'],
@@ -918,7 +922,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     ['It updates when the Minutes Central script runs "🔄 Refresh all" (by hand or every 20 minutes); this page checks the sheet every minute and shows new numbers by itself. Pick a day from the list to see earlier days.', 'بتتحدّث لما سكريبت Minutes يعمل "🔄 حدّث كله" (بإيدك أو تلقائي)، والموقع بيعرض الجديد لوحده. اختار يوم من الليستة علشان تشوف الأيام اللي فاتت.'],
     ['Sortation heroes', 'أبطال السورتيشن'], ['Staging heroes', 'أبطال الاستيدج'], ['QC heroes', 'أبطال الـ QC'], ['WhatsApp message', 'رسالة واتساب'], ['Manager summary', 'ملخص المدير'], ['Sortation productivity', 'إنتاجية السورتيشن'], ['Staging productivity', 'إنتاجية الاستيدج'], ['Picking productivity', 'إنتاجية البيكينج'], ['QC productivity', 'إنتاجية الـ QC'],
     ['Is the Minutes tab open with auto refresh on?', 'تابة Minutes مفتوحة والتحديث التلقائي شغّال؟'],
-    ['CAIID01 Dashboard', 'داش بورد CAIID01'], ['Night shift (1am–9am)', 'وردية الليل (1–9 الصبح)'], ['Morning shift (9am–5pm)', 'وردية الصبح (9–5)'], ['Evening shift (5pm–1am)', 'وردية المسا (5–1 بالليل)'],
+    ['Warehouse Operations Dashboard', 'لوحة مؤشرات التشغيل للوير هاوس'], ['Night shift (1am–9am)', 'وردية الليل (1–9 الصبح)'], ['Morning shift (9am–5pm)', 'وردية الصبح (9–5)'], ['Evening shift (5pm–1am)', 'وردية المسا (5–1 بالليل)'],
     ['⏱️ Custom time', '⏱️ وقت مخصص'], ['All day', 'اليوم كله'], ['No overtime', 'من غير أوفر تايم'], ['h overtime', ' ساعة أوفر تايم'], ['h OT', ' ساعة أوفر'],
     ["👥 Who's where", '👥 مين فين'], ['📊 Summary', '📊 الملخص'], ['🛒 Picking', '🛒 البيكينج'], ['🏆 Sortation', '🏆 السورتيشن'], ['📦 Staging', '📦 الاستيدج'], ['🔍 QC', '🔍 الـ QC'], ['🚚 Dispatch', '🚚 الديسباتش'],
     ['Picking — done', 'البيكينج — اتعمل'], ['Sortation — done', 'السورتيشن — اتعمل'], ['Sortation — remaining', 'السورتيشن — فاضل'], ['Staging — done', 'الاستيدج — اتعمل'], ['Staging — remaining', 'الاستيدج — فاضل'], ['QC — done', 'الـ QC — اتعمل'], ['Pending Dispatch', 'مستني ديسباتش'],
@@ -1059,6 +1063,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     if (ctx.sf) for (const j of ctx.sf.jobs) add(j.login, 'Sortation', tsMs(`${ctx.sf.dateIso || ctx.sf.date} ${j.done || j.created}`), j.units, 'units');
     for (const t of ctx.qcT) add(t.login, 'QC', tsMs(t.at), 1, 'totes');
     for (const p of (DATA.releases || []).filter((p) => (!ctx.date || p.at.slice(0, 10) === ctx.date) && inShift(p.at.slice(11, 16), ctx.key))) add(p.login, 'Pallets', tsMs(p.at), 1, 'released');
+    for (const m of (DATA.merges || []).filter((m) => (!ctx.date || m.at.slice(0, 10) === ctx.date) && inShift(m.at.slice(11, 16), ctx.key))) add(m.login, 'Merge', tsMs(m.at), 1, 'lines');
     const pickOpen = {};
     for (const j of (DATA.pick || []).filter((j) => (!ctx.date || j.cr.slice(0, 10) === ctx.date) && inShift((j.cl || j.cr).slice(11, 16), ctx.key))) {
       if (/progress/i.test(j.status)) pickOpen[key8(j.login)] = j; else add(j.login, 'Picking', tsMs(j.cl || j.cr), j.qty, 'units');
@@ -1067,6 +1072,9 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     let ref = tsMs(DATA.updatedAt) || Date.now();
     for (const a of Object.values(act)) for (const v of Object.values(a)) if (v.last > ref) ref = v.last;
     const ago = (t) => elapsedStr(ref - t);
+    // الميرج جاي من PACE وبيتحدّث كل ساعة تقريبًا — فبنقيس وقفة اللي آخر شغله ميرج من وقت تشغيل PACE (توقيت دبي = مصر + 2)
+    const mr = String(DATA.mergeRun || '').match(/(\d{4}-\d\d-\d\d) (\d\d:\d\d)/); const mRef = mr ? tsMs(`${mr[1]} ${mr[2]}`) - (/Dubai/.test(DATA.mergeRun) ? 2 * 3600000 : 0) : 0;
+    const refFor = (w) => (w === 'Merge' && mRef ? mRef : ref);
     const rows = list.map((r) => {
       const k = key8(r.id), a = act[k] || {}, op = openBy[k];
       const ws2 = Object.entries(a).sort((x, y) => y[1].last - x[1].last);
@@ -1076,11 +1084,11 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
       const pk = pickOpen[k];
       if (op) { st = 'Working'; cls = 'ok'; where = `Sortation — job started ${elapsedStr(ref - tsMs(jobStart(op)))} ago`; }
       else if (pk) { st = 'Working'; cls = 'ok'; where = `Picking — ${pk.zone || ''} job open for ${elapsedStr(ref - tsMs(pk.cr))}`; }
-      else if (ws2.length && ref - ws2[0][1].last <= (ctx.idleMin || 30) * 60000) { st = 'Working'; cls = 'ok'; where = `${ws2[0][0]} — last scan ${ago(ws2[0][1].last)} ago`; }
+      else if (ws2.length && refFor(ws2[0][0]) - ws2[0][1].last <= (ctx.idleMin || 30) * 60000) { st = 'Working'; cls = 'ok'; where = `${ws2[0][0]} — last scan ${ago(ws2[0][1].last)} ago`; }
       else if (ws2.length) { st = 'Idle'; cls = 'idle'; where = `Last: ${ws2[0][0]} — ${ago(ws2[0][1].last)} ago`; }
       else { st = present ? 'No activity' : '—'; cls = present ? 'none' : 'abs'; where = present ? 'Not seen in Picking / Sortation / Staging / QC / Pallets' : ''; }
       const lastT = ws2.length ? ws2[0][1].last : 0;
-      return { ...r, k, present, st, cls, where, done, a, lastT, idleMs: cls === 'idle' ? ref - lastT : 0, nowAt: op ? 'Sortation' : pk ? 'Picking' : cls === 'ok' && ws2.length ? ws2[0][0] : '', rank: { ok: 0, idle: 1, none: 2, abs: 3 }[cls] };
+      return { ...r, k, present, st, cls, where, done, a, lastT, idleMs: cls === 'idle' ? refFor(ws2[0][0]) - lastT : 0, nowAt: op ? 'Sortation' : pk ? 'Picking' : cls === 'ok' && ws2.length ? ws2[0][0] : '', rank: { ok: 0, idle: 1, none: 2, abs: 3 }[cls] };
     });
     const pres = rows.filter((r) => r.present || r.cls === 'ok' || r.cls === 'idle').sort((x, y) => x.rank - y.rank || x.name.localeCompare(y.name));
     const abs = rows.filter((r) => !pres.includes(r)).sort((x, y) => (x.today || 'ZZ').localeCompare(y.today || 'ZZ') || x.name.localeCompare(y.name));
@@ -1174,9 +1182,60 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   }
 
 
+
+
+  /* ===================== 📤 بالتات الريليز ===================== */
+  function releaseTab(ctx) {
+    const L = (DATA.releases || []).filter((p) => p.at && (!ctx.date || p.at.slice(0, 10) === ctx.date) && inShift(p.at.slice(11, 16), ctx.key)).sort((a, b) => b.at.localeCompare(a.at));
+    if (!(DATA.releases || []).length) return '<div class="card"><div class="empty">No pallet releases yet — press "🔄 Refresh" in Minutes.</div></div>';
+    const ref = Math.max(tsMs(DATA.updatedAt) || 0, ...L.map((p) => tsMs(p.at))), idleM = acfg().idle;
+    const by = {};
+    for (const p of L) { const a = (by[key8(p.login)] ||= { login: p.login, n: 0, qty: 0, totes: 0, ds: new Set(), first: p.at, last: p.at }); a.n++; a.qty += p.qty; a.totes += p.totes; a.ds.add(p.ds); if (p.at < a.first) a.first = p.at; if (p.at > a.last) a.last = p.at; }
+    const P = Object.values(by).map((a) => ({ ...a, ...nameFor(a.login) })).sort((x, y) => y.n - x.n || y.qty - x.qty);
+    const rowsP = P.map((p, i) => { const ago = ref - tsMs(p.last), on = ago <= idleM * 60000;
+      return `<tr class="prow" data-q="${esc(p.id)}"><td class="n">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td><b>${esc(p.name)}</b><div class="id">${esc(p.id)}</div></td><td class="n big">${p.n}</td><td class="n">${fmt(p.totes)}</td><td class="n">${fmt(p.qty)}</td><td class="n">${p.ds.size}</td><td>${p.first.slice(11, 16)} → ${p.last.slice(11, 16)}</td><td>${on ? '<span class="st ok">🟢 Working</span>' : `<span class="st idle">🟡 ${elapsedStr(ago)}</span>`}</td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">No releases in this period</td></tr>';
+    const raw = L.slice(0, 150).map((p) => `<tr><td>${p.at.slice(11, 16)}</td><td class="mono">${esc(p.pallet)}</td><td>${esc(nameFor(p.login).name)}<div class="id">${esc(p.login)}</div></td><td>${esc(DS_NAMES[p.ds] || p.branch || p.ds)}<div class="id">${esc(p.ds)}</div></td><td class="n">${fmt(p.totes)}</td><td class="n">${fmt(p.qty)}</td></tr>`).join('');
+    const kp = [['Pallets released', fmt(L.length), `${new Set(L.map((p) => p.ds)).size} branches`], ['Totes', fmt(L.reduce((a, p) => a + p.totes, 0)), 'on released pallets'], ['Units', fmt(L.reduce((a, p) => a + p.qty, 0)), 'qty'], ['People', P.length, `${P.filter((p) => ref - tsMs(p.last) <= idleM * 60000).length} working now`]];
+    return `<div class="card"><div class="phd"><h2>📤 Pallet release <span>${esc(ctx.label)}</span></h2></div>
+      <div class="kpis k4">${kp.map(([k, v, d], i) => `<div class="kpi ${i === 0 ? 'dark' : ''}"><span class="kic">📤</span><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('')}</div>
+      <div class="charts" style="grid-template-columns:1fr">${hourChart('📤 Pallets released per hour', 'pallets', hourly(L.map((p) => ({ hm: p.at.slice(11, 16), v: 1 }))))}</div>
+      <h3 style="margin:14px 0 6px">By person</h3>
+      <table><tr><th class="n">#</th><th>Name</th><th class="n">Pallets</th><th class="n">Totes</th><th class="n">Units</th><th class="n">Branches</th><th>First → last</th><th>Now</th></tr>${rowsP}</table>
+      <details class="fold" style="margin-top:12px"><summary>📋 Latest releases <b>${Math.min(L.length, 150)} of ${fmt(L.length)}</b></summary>
+      <table><tr><th>Time</th><th>Pallet</th><th>Released by</th><th>Branch</th><th class="n">Totes</th><th class="n">Units</th></tr>${raw}</table></details>
+      <p class="note">Source: Minutes › Pending Dispatch › pallet details (Released By / Released At). A pallet is counted once the script has seen it in Pending Dispatch — keep auto refresh on so pallets dispatched quickly aren't missed.</p></div>`;
+  }
+
+  /* ===================== 🔀 الميرج (Partial / Full) ===================== */
+  function mergeTab(ctx) {
+    const all = (DATA.merges || []).filter((m) => (!ctx.date || m.at.slice(0, 10) === ctx.date) && inShift(m.at.slice(11, 16), ctx.key));
+    if (!DATA.merges || !DATA.merges.length) return '<div class="card"><div class="empty">No merge data yet — press "🔄 Refresh" in Minutes (it reads PACE Live Performance in AI Studio). The first time, Tampermonkey asks to allow minutes-aistudio.noon.team — choose "Always allow".</div></div>';
+    const ty = LS('mg_type') || 'partial', wh = LS('mg_wh') || 'all';
+    const L = all.filter((m) => (ty === 'all' || m.type === ty) && (wh === 'all' || m.wh === wh)).sort((a, b) => b.at.localeCompare(a.at));
+    const ref = Math.max(tsMs(DATA.updatedAt) || 0, ...L.map((m) => tsMs(m.at)));
+    const by = {};
+    for (const m of L) { const a = (by[key8(m.login)] ||= { login: m.login, lines: 0, qty: 0, src: new Set(), emptied: new Set(), dst: new Set(), first: m.at, last: m.at }); a.lines++; a.qty += m.q; a.src.add(m.st); a.dst.add(m.dt); if (/merged/i.test(m.ss)) a.emptied.add(m.st); if (m.at < a.first) a.first = m.at; if (m.at > a.last) a.last = m.at; }
+    const P = Object.values(by).map((a) => ({ ...a, ...nameFor(a.login) })).sort((x, y) => y.lines - x.lines);
+    const emptied = new Set(L.filter((m) => /merged/i.test(m.ss)).map((m) => m.st)).size;
+    const idleM = acfg().idle;
+    const chip = (k, v, cur, l) => `<button class="chip ${cur === v ? 'on' : ''}" data-${k}="${v}">${l}</button>`;
+    const rowsP = P.map((p, i) => { const ago = ref - tsMs(p.last), on = ago <= idleM * 60000;
+      return `<tr class="prow" data-q="${esc(p.id)}"><td class="n">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td><b>${esc(p.name)}</b><div class="id">${esc(p.id)}</div></td><td class="n big">${fmt(p.lines)}</td><td class="n">${fmt(p.emptied.size)}</td><td class="n">${fmt(p.dst.size)}</td><td class="n">${fmt(p.qty)}</td><td>${p.first.slice(11, 16)} → ${p.last.slice(11, 16)}</td><td>${on ? '<span class="st ok">🟢 Working</span>' : `<span class="st idle">🟡 ${elapsedStr(ago)}</span>`}</td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">No merges in this period</td></tr>';
+    const raw = L.slice(0, 150).map((m) => `<tr><td>${m.at.slice(11, 16)}</td><td>${esc(nameFor(m.login).name)}<div class="id">${esc(m.login)}</div></td><td class="mono">${esc(m.st)}</td><td>${esc(m.ss)}</td><td class="mono">${esc(m.dt)}</td><td>${esc(m.ds)}</td><td class="mono">${esc(m.pb)}</td><td class="n">${m.q}</td><td>${m.type === 'full' ? 'Full' : 'Partial'}</td></tr>`).join('');
+    return `<div class="card"><div class="phd"><h2>🔀 Merges <span>${esc(ctx.label)} · PACE run ${esc(DATA.mergeRun || '')}</span></h2></div>
+      <div class="chips">${chip('mgt', 'partial', ty, 'Partial merges')}${chip('mgt', 'full', ty, 'Full merges')}${chip('mgt', 'all', ty, 'Both')}<span class="sep"></span>${chip('mgw', 'all', wh, 'CAIID01 + 02')}${chip('mgw', 'CAIID01', wh, 'CAIID01')}${chip('mgw', 'CAIID02', wh, 'CAIID02')}</div>
+      <div class="kpis k4">${[['Merge lines', fmt(L.length), 'SKU lines moved'], ['Totes emptied', fmt(emptied), 'source tote status = merged'], ['Units moved', fmt(L.reduce((a, m) => a + m.q, 0)), 'qty'], ['People', P.length, `${P.filter((p) => ref - tsMs(p.last) <= idleM * 60000).length} working now`]].map(([k, v, d], i) => `<div class="kpi ${i === 0 ? 'dark' : ''}"><span class="kic">🔀</span><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('')}</div>
+      <div class="charts" style="grid-template-columns:1fr">${hourChart('🔀 Merge lines per hour', 'lines', hourly(L.map((m) => ({ hm: m.at.slice(11, 16), v: 1 }))))}</div>
+      <h3 style="margin:14px 0 6px">By person</h3>
+      <table><tr><th class="n">#</th><th>Name</th><th class="n">Lines</th><th class="n">Totes emptied</th><th class="n">Dest totes</th><th class="n">Units</th><th>First → last</th><th>Now</th></tr>${rowsP}</table>
+      <details class="fold" style="margin-top:12px"><summary>📋 Latest lines <b>${Math.min(L.length, 150)} of ${fmt(L.length)}</b></summary>
+      <table><tr><th>Time</th><th>By</th><th>Source tote</th><th>Src status</th><th>Dest tote</th><th>Dest status</th><th>Barcode</th><th class="n">Qty</th><th>Type</th></tr>${raw}</table></details>
+      <p class="note">Source: PACE Live Performance (AI Studio) › Raw partial / full merges, CAIID01 + CAIID02, last 2 days. It updates each time you press Refresh in Minutes; PACE itself refreshes about every hour. "Totes emptied" = source totes whose status became merged.</p></div>`;
+  }
+
   /* ===================== 🗂️ التوزيع الأساسي ===================== */
-  const SECS = ['Picking', 'Sortation', 'Staging', 'QC', 'Pallets'];
-  const SEC_AR = { Picking: '🛒 بيك', Sortation: '🏆 سورت', Staging: '📦 استيدج', QC: '🔍 QC', Pallets: '🚚 ديسباتش', Other: '🔧 حاجة تانية' };
+  const SECS = ['Picking', 'Sortation', 'Staging', 'QC', 'Merge', 'Pallets'];
+  const SEC_AR = { Picking: '🛒 بيك', Sortation: '🏆 سورت', Staging: '📦 استيدج', QC: '🔍 QC', Merge: '🔀 ميرج', Pallets: '🚚 ديسباتش', Other: '🔧 حاجة تانية' };
   const ASG = () => { try { return JSON.parse(LS('assign') || '{}'); } catch (e) { return {}; } };
   const asgSave = (o) => LS('assign', JSON.stringify(o));
   const earlyH = () => { const v = +LS('assign_early_h'); return isNaN(v) || LS('assign_early_h') == null ? 2 : v; };
@@ -1221,7 +1280,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   }
 
   /* ===================== 👥 الناس — الصفحة الأساسية ===================== */
-  const PIC = { Picking: '🛒', Sortation: '🏆', Staging: '📦', QC: '🔍', Pallets: '🚚' };
+  const PIC = { Picking: '🛒', Sortation: '🏆', Staging: '📦', QC: '🔍', Pallets: '🚚', Merge: '🔀' };
   function peopleTab(ctx) {
     const W = whoCompute(ctx);
     if (!W) return '<div class="card"><div class="empty">No attendance yet — press "🔄 Refresh" in Minutes so it reads the attendance sheet.</div></div>';
@@ -1247,7 +1306,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
       ${LS('who_q') ? `<div id="pcard">${personCard(LS('who_q'), ctx)}</div>` : ''}
       ${planCard(ctx, W)}
       <div class="chips">${chip('pf', 'all', f, 'Everyone present', pres.length)}${chip('pf', 'ok', f, '🟢 Working', cnt('ok'), 'c-ok')}${chip('pf', 'idle', f, '🟡 Idle', cnt('idle'), 'c-idle')}${chip('pf', 'none', f, '🔴 No activity', cnt('none'), 'c-none')}
-        <span class="sep"></span>${chip('pp', 'all', pf, 'All processes')}${['Picking', 'Sortation', 'Staging', 'QC', 'Pallets'].map((p) => chip('pp', p, pf, `${PIC[p]} ${p}`, pres.filter((r) => doneP(r, p)).length)).join('')}</div>
+        <span class="sep"></span>${chip('pp', 'all', pf, 'All processes')}${['Picking', 'Sortation', 'Staging', 'QC', 'Merge', 'Pallets'].map((p) => chip('pp', p, pf, `${PIC[p]} ${p}`, pres.filter((r) => doneP(r, p)).length)).join('')}</div>
       <table class="ptab"><tr><th>Name</th><th>Status</th><th>Working now</th><th>Idle for</th><th>Done today</th></tr>
       ${list.map((r) => `<tr class="w-${r.cls} prow" data-q="${esc(r.id)}" title="Click for full day"><td><b>${esc(r.name)}</b><div class="id">${esc(r.id)}</div></td><td>${badge[r.cls]}</td><td>${nowCell(r)}</td><td>${idleCell(r)}</td><td>${doneCell(r)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Nobody in this filter</td></tr>'}
       </table>
@@ -1364,7 +1423,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
       kpi('Pending Dispatch', DATA.dispatch ? fmt(DATA.dispatch.pallets.reduce((t, r) => t + r[3], 0)) : '—', DATA.dispatch ? `units · ${DATA.dispatch.pallets.length} pallets · live` : 'Run Refresh all in Minutes')];
     const KSHOW = { sum: [0, 1, 2, 3, 4, 5, 6], pick: [0], sort: [1, 2], stage: [3, 4], qc: [5], disp: [6] }[tabNow] || [];
     $('app').innerHTML = `
-      <header><img src="${LOGO}"><div><h1>CAIID01 Dashboard</h1><div class="sub"><span class="fresh" id="fresh" data-ts="${tsMs(DATA.updatedAt) || ''}"></span> <span id="live" class="live"></span>${so ? ' · sortation ' + esc(so.date || '') : ''} <span class="msg" id="msg"></span></div></div>
+      <header><img src="${LOGO}"><div><h1>Warehouse Operations Dashboard</h1><div class="sub"><span class="fresh" id="fresh" data-ts="${tsMs(DATA.updatedAt) || ''}"></span> <span id="live" class="live"></span>${so ? ' · sortation ' + esc(so.date || '') : ''} <span class="msg" id="msg"></span></div></div>
         <div class="ctl">
           <select id="dt" title="Sortation day">${(DATA.dates || []).map((d) => `<option ${so && d === so.date ? 'selected' : ''}>${esc(d)}</option>`).join('') || '<option>—</option>'}</select>
           <select id="sh">${Object.entries(SHIFTS).map(([k, v]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
@@ -1376,9 +1435,11 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
         </div></header>
       <main>
         ${alertsBar(ALR)}
-        <div class="nav">${[['people', '👥 People'], ['assign', '🗂️ Assignment'], ['sum', '📊 Summary'], ['pick', '🛒 Picking'], ['sort', '🏆 Sortation'], ['stage', '📦 Staging'], ['qc', '🔍 QC'], ['disp', '🚚 Dispatch']].map(([k, l]) => `<button class="tab ${tabNow === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
+        <div class="nav">${[['people', '👥 People'], ['assign', '🗂️ Assignment'], ['sum', '📊 Summary'], ['pick', '🛒 Picking'], ['sort', '🏆 Sortation'], ['stage', '📦 Staging'], ['qc', '🔍 QC'], ['merge', '🔀 Merges'], ['release', '📤 Release'], ['disp', '🚚 Dispatch']].map(([k, l]) => `<button class="tab ${tabNow === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
         ${KSHOW.length ? `<div class="kpis k${KSHOW.length}">${KSHOW.map((i) => KP[i]).join('')}</div>` : ''}
         ${tabNow === 'sum' ? charts : ''}
+        ${tabNow === 'release' ? releaseTab({ label: shiftLabel(key), key, date: selDate }) : ''}
+        ${tabNow === 'merge' ? mergeTab({ label: shiftLabel(key), key, date: selDate }) : ''}
         ${tabNow === 'assign' ? assignTab({ stT, sf, qcT, label: shiftLabel(key), key, date: selDate, idleMin: acfg().idle }) : ''}
         ${tabNow === 'people' ? peopleTab({ stT, sf, qcT, label: shiftLabel(key), key, date: selDate, idleMin: acfg().idle })
           : tabNow === 'sort' ? openJobsCard() + `<div class="card" style="margin-top:14px"><h2>🏆 Sortation productivity <span>${sf ? esc(sf.date || '') + ' · ' + esc(sf.shiftLabel) : ''}</span></h2>
@@ -1388,7 +1449,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
             <table><tr><th class="n">#</th><th>Name</th><th class="n">Totes</th><th class="n">Units</th><th class="n">Missing</th><th class="n">Excess</th><th class="n">Damaged</th><th></th></tr>${qRows}</table></div>` + qcTimes(qcT, shiftLabel(key))
           : tabNow === 'pick' ? pickTab({ pkT, key, date: selDate, label: shiftLabel(key) })
           : tabNow === 'disp' ? dispTab({ key, date: selDate, label: shiftLabel(key) })
-          : summaryLists({ sp, gp, qp, pkT })}
+          : tabNow === 'sum' ? summaryLists({ sp, gp, qp, pkT }) : ''}
       </main>`;
     $('sh').onchange = () => { LS('dash_shift', $('sh').value); render(); };
     if ($('ot')) $('ot').onchange = () => { LS('dash_ot', $('ot').value); render(); };
@@ -1412,6 +1473,8 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     document.querySelectorAll('input.asgx').forEach((el) => (el.onchange = () => { const A = ASG(); const g = (A[el.dataset.k] ||= {}); const s3 = new Set(g.extra || []); el.checked ? s3.add(el.value) : s3.delete(el.value); g.extra = [...s3]; asgSave(A); }));
     if ($('earlyh')) $('earlyh').onchange = (e) => { LS('assign_early_h', e.target.value); render(); };
     document.querySelectorAll('.al[data-q]').forEach((el) => el.addEventListener('click', () => { LS('who_q', el.dataset.q); }, true));
+    document.querySelectorAll('[data-mgt]').forEach((b) => (b.onclick = () => { LS('mg_type', b.dataset.mgt); render(); }));
+    document.querySelectorAll('[data-mgw]').forEach((b) => (b.onclick = () => { LS('mg_wh', b.dataset.mgw); render(); }));
     document.querySelectorAll('[data-pf]').forEach((b) => (b.onclick = () => { LS('ppl_f', b.dataset.pf); render(); }));
     document.querySelectorAll('[data-pp]').forEach((b) => (b.onclick = () => { LS('ppl_p', b.dataset.pp); render(); }));
     document.querySelectorAll('.prow').forEach((tr) => (tr.onclick = () => { LS('who_q', tr.dataset.q); render(); const c = $('pcard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
