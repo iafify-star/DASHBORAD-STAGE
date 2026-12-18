@@ -918,7 +918,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   const LANG = () => LS('dash_lang') || 'en';
   // جمل كاملة الأول (الأطول قبل الأقصر)، وبعدين كلمات
   const AR_PHRASES = [
-    ['Break times', 'مواعيد البريك'], ['Night', 'النايت'], ['Morning', 'الصبح'], ['Evening', 'المسا'], ['Start a break now:', 'ابدأ بريك دلوقتي:'], ['Break on until', 'بريك لحد'], ['End break', 'خلّص البريك'], ['+ Add break', '+ ضيف بريك'], ['(selected)', '(المختارة)'], ['On break', 'في بريك'], ['☕ Break', '☕ بريك'],
+    ['Break times', 'مواعيد البريك'], ['Start a break now:', 'ابدأ بريك دلوقتي:'], ['Break on until', 'بريك لحد'], ['End break', 'خلّص البريك'], ['+ Add break', '+ ضيف بريك'], ['(selected)', '(المختارة)'], ['On break', 'في بريك'], ['☕ Break', '☕ بريك'],
     ['During a break, nobody counts as stopped, no stop alerts, and break time isn\'t counted in work time or stops. Saved on this browser.', 'وقت البريك محدش بيتحسب واقف، ومفيش تنبيهات وقفة، ووقت البريك مش بيتحسب في وقت الشغل ولا الوقفات. بيتحفظ على المتصفح ده.'],
     ['📅 Week', '📅 الأسبوع'], ['Week summary', 'ملخص الأسبوع'], ['Most steady (work time %)', 'الأثبت (نسبة وقت الشغل)'], ['Most stops (10m+)', 'أكتر وقفات (10د+)'], ['Most absent', 'أكتر غياب'], ['Days worked', 'أيام شغل'], ['Present / absent', 'حضور / غياب'], ['Work time', 'وقت الشغل'], ['Stops', 'وقفات'], ['Output', 'الإنتاج'], ['stops · longest ', 'وقفات · أطولها '], [' days', ' أيام'],
     ['QC issues traced', 'مصدر مشاكل الـ QC'], ['Who the issues came from', 'المشاكل جت من مين'], ['Totes with issues', 'توتس فيها مشاكل'], ['Each tote', 'كل توت'], ['QC time', 'وقت الـ QC'], ['QC by', 'عمل QC'], ['Sorted by', 'اتسرت بإيد'], ['Staged by', 'اتعمل استيدج بإيد'], ['linked to a sorter / stager', 'اتربطت بسورتر / استيدجر'], ['totes with issues', 'توت فيها مشاكل'],
@@ -1216,7 +1216,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   const idleGap = (last, ref) => (ref - last) - brkOverlap(last, ref); // الوقفة من غير وقت البريك
   const onBreakNow = () => breakWins(Date.now() - 1, Date.now()).length > 0;
   function breakPanel(key) {
-    const B = BRK(), shifts = [['night', 'Night'], ['morning', 'Morning'], ['evening', 'Evening']];
+    const B = BRK(), shifts = [['night', 'Night shift (1am–9am)'], ['morning', 'Morning shift (9am–5pm)'], ['evening', 'Evening shift (5pm–1am)']];
     const now = B.now && B.now.until > Date.now() ? B.now : null;
     return `<div class="bkp" id="bkp"><div class="bkh"><b>☕ Break times</b><button class="g" id="bkx">✕</button></div>
       <div class="bknow">${now ? `<span class="st idle">☕ Break on until ${new Date(now.until).toTimeString().slice(0, 5)}</span> <button class="g" id="bkend">End break</button>` : `Start a break now: ${[15, 30, 45, 60].map((m) => `<button class="chip" data-bknow="${m}">${m}m</button>`).join('')}`}</div>
