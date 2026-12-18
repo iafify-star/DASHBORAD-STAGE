@@ -1599,7 +1599,8 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     const sRows = sp.map((p, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(p.name)}</b><div class="id">${esc(p.id)}</div></td><td class="n">${p.jobs.length}</td><td class="n">${fmt(p.totes)}</td><td class="n big">${fmt(p.units)}</td><td>${bar(p.units, sp[0] && sp[0].units)}</td></tr>`).join('') || empty;
     const gRows = gp.filter((p) => !EXTRA_NAMES[p.login.slice(0, 8).toUpperCase()]).map((p, i) => `<tr><td class="n">${i + 1}</td><td><b>${esc(p.name)}</b><div class="id">${esc(p.id)}</div></td><td class="n big">${fmt(p.totes)}</td><td class="n">${fmt(p.qty)}</td><td class="n">${p.ds.size}</td><td>${bar(p.totes, gp[0] && gp[0].totes)}</td></tr>`).join('') || empty;
     const KIC = [[/^Picking/, '🛒'], [/^Sortation/, '🏆'], [/^Staging/, '📦'], [/^QC/, '🔍'], [/Dispatch/, '🚚']];
-    const kpi = (k, v, d, cls = '') => `<div class="kpi ${cls}"><span class="kic">${(KIC.find(([re]) => re.test(k)) || [, '•'])[1]}</span><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
+    const PCL = [[/^Picking/, 'p-pick'], [/^Sortation/, 'p-sort'], [/^Staging/, 'p-stage'], [/^QC/, 'p-qc'], [/Dispatch/, 'p-disp'], [/Merge/, 'p-merge']];
+    const kpi = (k, v, d, cls = '') => `<div class="kpi ${cls} ${(PCL.find(([re]) => re.test(k)) || [, ''])[1]}"><span class="kic">${(KIC.find(([re]) => re.test(k)) || [, '•'])[1]}</span><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
     const ALR = computeAlerts({ stT, sf, qcT, key, date: selDate, label: shiftLabel(key) });
     notifyNew(ALR);
     const pkT = (DATA.pick || []).filter((j) => !/progress/i.test(j.status) && j.cl && (!selDate || j.cr.slice(0, 10) === selDate) && inShift(j.cl.slice(11, 16), key));
