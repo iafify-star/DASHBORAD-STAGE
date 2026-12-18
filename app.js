@@ -915,7 +915,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     ['All good — no alerts', 'كله تمام — مفيش تنبيهات'], ['Reports', 'تقارير'], ['Nobody in this filter', 'مفيش حد في الفلتر ده'], ['Show full day', 'هات يومه كله'],
     ['Data comes from the DASH BOARD STAGE sheet.', 'الأرقام جاية من شيت DASH BOARD STAGE.'],
     ['It updates when the Minutes Central script runs "🔄 Refresh all" (by hand or every 20 minutes); this page checks the sheet every minute and shows new numbers by itself. Pick a day from the list to see earlier days.', 'بتتحدّث لما سكريبت Minutes يعمل "🔄 حدّث كله" (بإيدك أو تلقائي)، والموقع بيعرض الجديد لوحده. اختار يوم من الليستة علشان تشوف الأيام اللي فاتت.'],
-    ['Sortation heroes', 'أبطال السورتيشن'], ['Staging heroes', 'أبطال الاستيدج'], ['QC heroes', 'أبطال الـ QC'], ['Manager summary', 'ملخص المدير'], ['Sortation productivity', 'إنتاجية السورتيشن'], ['Staging productivity', 'إنتاجية الاستيدج'], ['Picking productivity', 'إنتاجية البيكينج'], ['QC productivity', 'إنتاجية الـ QC'],
+    ['Sortation heroes', 'أبطال السورتيشن'], ['Staging heroes', 'أبطال الاستيدج'], ['QC heroes', 'أبطال الـ QC'], ['WhatsApp message', 'رسالة واتساب'], ['Manager summary', 'ملخص المدير'], ['Sortation productivity', 'إنتاجية السورتيشن'], ['Staging productivity', 'إنتاجية الاستيدج'], ['Picking productivity', 'إنتاجية البيكينج'], ['QC productivity', 'إنتاجية الـ QC'],
     ['Is the Minutes tab open with auto refresh on?', 'تابة Minutes مفتوحة والتحديث التلقائي شغّال؟'],
     ['CAIID01 Dashboard', 'داش بورد CAIID01'], ['Night shift (1am–9am)', 'وردية الليل (1–9 الصبح)'], ['Morning shift (9am–5pm)', 'وردية الصبح (9–5)'], ['Evening shift (5pm–1am)', 'وردية المسا (5–1 بالليل)'],
     ['⏱️ Custom time', '⏱️ وقت مخصص'], ['All day', 'اليوم كله'], ['No overtime', 'من غير أوفر تايم'], ['h overtime', ' ساعة أوفر تايم'], ['h OT', ' ساعة أوفر'],
@@ -1103,6 +1103,69 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
       <div class="card"><h2>🚫 Not present <span>${abs.length} people</span></h2>
       <table><tr><th>Name</th><th>Planned</th><th>Attendance</th></tr>${abs.map((r) => `<tr><td><b>${esc(r.name)}</b><div class="id">${esc(r.id)}</div></td><td>${esc(r.sub || r.team)} · ${esc(r.shift)}</td><td>${att(r)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">Everyone is present</td></tr>'}</table></div>`;
   }
+
+  /* ===================== 🧭 توزيع الناس المقترح ===================== */
+  const hmMin = (hm) => { const [h, m] = String(hm || '').split(':').map(Number); return isNaN(h) ? null : h * 60 + (m || 0); };
+  const numOf = (v) => +String(v == null ? '' : v).replace(/[^\d.]/g, '') || 0;
+  function planCompute(ctx, W) {
+    const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes();
+    const endM = hmMin(shiftTo(ctx.key)), startM = hmMin((SHIFTS[ctx.key] || SHIFTS.all).from);
+    let left = endM == null ? 0 : (endM - nowM + 1440) % 1440; const span = startM == null ? 1440 : (endM - startM + 1440) % 1440;
+    if (left > span) left = 0; // بره الوردية
+    const recent = (hm) => { const m = hmMin(hm); return m != null && (nowM - m + 1440) % 1440 < 60; };
+    const P = [];
+    const mk = (key, label, icon, unit, remaining, items) => {
+      const last = items.filter((x) => recent(x.hm)); const who = new Set(last.map((x) => x.login));
+      const rate = last.reduce((a, x) => a + x.v, 0); // آخر ساعة
+      const per = who.size ? rate / who.size : 0;
+      const now = W ? W.pres.filter((r) => r.cls === 'ok' && r.nowAt === key).length : 0;
+      const need = per && left ? Math.ceil(remaining / (per * left / 60)) : null;
+      const eta = rate ? Math.round(remaining / rate * 60) : null;
+      P.push({ key, label, icon, unit, remaining, rate, per, people: Math.max(now, who.size), need, eta, diff: need == null ? 0 : need - Math.max(now, who.size) });
+    };
+    if (DATA.rem) mk('Sortation', 'السورتيشن', '🏆', 'قطعة', numOf(DATA.rem.qty), ((ctx.sf && ctx.sf.jobs) || []).map((j) => ({ hm: j.done, v: j.units, login: j.login })));
+    if (DATA.stage) mk('Staging', 'الاستيدج', '📦', 'توت', numOf(DATA.stage.penTotes), (ctx.stT || []).map((t) => ({ hm: t.hm, v: 1, login: t.login })));
+    return { P, left, endHm: shiftTo(ctx.key) };
+  }
+  function planCard(ctx, W) {
+    const { P, left, endHm } = planCompute(ctx, W);
+    if (!P.length) return '';
+    const dur = (m) => m == null ? '—' : m >= 60 ? `${Math.floor(m / 60)}س ${m % 60}د` : `${m}د`;
+    const idle = W ? W.pres.filter((r) => r.cls === 'idle' || r.cls === 'none') : [];
+    const short = P.filter((x) => x.diff > 0).sort((a, b) => b.diff - a.diff), extra = P.filter((x) => x.diff < 0);
+    const tips = [];
+    for (const x of short) {
+      tips.push(`<li class="bad">${x.icon} <b>${x.label}</b> محتاج <b>${x.diff}</b> كمان علشان يخلص قبل ${esc(endHm)}</li>`);
+    }
+    for (const x of P) if (x.need == null && x.remaining > 0 && !x.people && left) { tips.push(`<li class="bad">${x.icon} <b>${x.label}</b> فاضل فيه ${fmt(x.remaining)} ${x.unit} ومحدش شغال عليه آخر ساعة</li>`); if (!short.length) short.push(x); }
+    if (short.length && idle.length) tips.push(`<li>🟡 ابعت الواقفين لـ <b>${short[0].label}</b>: ${idle.slice(0, 6).map((r) => esc(r.name.split(' ').slice(0, 2).join(' '))).join('، ')}${idle.length > 6 ? ` و${idle.length - 6} كمان` : ''}</li>`);
+    for (const x of extra) if (short.length) tips.push(`<li>${x.icon} <b>${x.label}</b> فيه زيادة <b>${-x.diff}</b> — ممكن تنقلهم لـ ${short[0].label}</li>`);
+    if (!tips.length) tips.push(left ? '<li class="good">✅ التوزيع الحالي كفاية — كله هيخلص قبل آخر الوردية</li>' : '<li>⏸️ الوردية خلصت أو لسه ما بدأتش</li>');
+    return `<div class="card plan" dir="rtl"><h2>🧭 توزيع الناس المقترح <span>فاضل في الوردية ${dur(left)} (لحد ${esc(endHm)})</span></h2>
+      <div class="pgrid">${P.map((x) => `<div class="pbox ${x.diff > 0 || (x.need == null && x.remaining && !x.people) ? 'bad' : x.need == null ? 'na' : 'ok'}"><div class="pt">${x.icon} ${x.label}</div>
+        <div class="pv">${fmt(x.remaining)} <small>${x.unit} فاضلة</small></div>
+        <div class="pl">السرعة آخر ساعة: <b>${fmt(x.rate)}</b> ${x.unit}/ساعة · <b>${x.per ? fmt(x.per) : '—'}</b> للفرد</div>
+        <div class="pl">شغالين: <b>${x.people}</b> · محتاج: <b>${x.need == null ? '—' : x.need}</b> · هيخلص بعد: <b>${dur(x.eta)}</b></div></div>`).join('')}</div>
+      <ul class="tips">${tips.join('')}</ul>
+      <p class="note">الحساب: اللي فاضل ÷ (سرعة الفرد آخر ساعة × الوقت الفاضل). رقم تقريبي للمساعدة في القرار.</p></div>`;
+  }
+
+  /* ===================== 💬 رسالة واتساب ===================== */
+  function waText(c) {
+    const W = c.W, sh = { night: 'وردية النايت', morning: 'وردية الصبح', evening: 'وردية المسا', all: 'اليوم كله', custom: 'وقت مخصص' }[c.key] || '';
+    const now = new Date(), t = now.toTimeString().slice(0, 5), d = `${now.getDate()}/${now.getMonth() + 1}`;
+    const top = (list, val) => list[0] ? `${list[0].name.split(' ').slice(0, 2).join(' ')} (${fmt(val(list[0]))})` : '—';
+    const L = [`📊 *CAIID01 — ${sh}*  ${d} · ${t}`, '',
+      `🛒 بيك: *${fmt(c.pick)}* قطعة`,
+      `🏆 سورتيشن: *${fmt(c.sU)}* قطعة${DATA.rem ? ` — فاضل ${fmt(numOf(DATA.rem.qty))}` : ''}`,
+      `📦 استيدج: *${fmt(c.stTotes)}* توت${DATA.stage ? ` — فاضل ${DATA.stage.penTotes}` : ''}`,
+      `🔍 QC: *${fmt(c.qcQ)}* قطعة · ${c.qcIss} مشكلة`];
+    if (DATA.dispatch) L.push(`🚚 جاهز للديسباتش: ${fmt(DATA.dispatch.pallets.reduce((t2, r) => t2 + r[3], 0))} قطعة · ${DATA.dispatch.pallets.length} بالتة`);
+    if (W) { const n = (k) => W.pres.filter((r) => r.cls === k).length; L.push('', `👥 الحضور: ${W.pres.length} — 🟢 ${n('ok')} شغال · 🟡 ${n('idle')} واقف · 🔴 ${n('none')} مشتغلش · 🚫 ${W.abs.length} غايب`); }
+    L.push('', '🥇 *الأبطال*', `سورتيشن: ${top(c.sp, (p) => p.units)}`, `استيدج: ${top(c.gp, (p) => p.totes)}`, `QC: ${top(c.qp, (p) => p.qty)}`);
+    return L.join('\n');
+  }
+
   /* ===================== 👥 الناس — الصفحة الأساسية ===================== */
   const PIC = { Picking: '🛒', Sortation: '🏆', Staging: '📦', QC: '🔍', Pallets: '🚚' };
   function peopleTab(ctx) {
@@ -1128,6 +1191,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
         <select id="wt" title="Sub-team">${teams.map(([k, l]) => `<option value="${esc(k)}" ${k === wt ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
       <div class="whos"><input id="wq" placeholder="🔎 Search a user, ID or name — e.g. mak50292mts" value="${esc(LS('who_q') || '')}"><button class="y" id="wqb">Show full day</button>${LS('who_q') ? '<button class="g" id="wqc">✕ Clear</button>' : ''}</div>
       ${LS('who_q') ? `<div id="pcard">${personCard(LS('who_q'), ctx)}</div>` : ''}
+      ${planCard(ctx, W)}
       <div class="chips">${chip('pf', 'all', f, 'Everyone present', pres.length)}${chip('pf', 'ok', f, '🟢 Working', cnt('ok'), 'c-ok')}${chip('pf', 'idle', f, '🟡 Idle', cnt('idle'), 'c-idle')}${chip('pf', 'none', f, '🔴 No activity', cnt('none'), 'c-none')}
         <span class="sep"></span>${chip('pp', 'all', pf, 'All processes')}${['Picking', 'Sortation', 'Staging', 'QC', 'Pallets'].map((p) => chip('pp', p, pf, `${PIC[p]} ${p}`, pres.filter((r) => doneP(r, p)).length)).join('')}</div>
       <table class="ptab"><tr><th>Name</th><th>Status</th><th>Working now</th><th>Idle for</th><th>Done today</th></tr>
@@ -1235,7 +1299,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
       ${hourChart('🏆 Sortation', 'units', hourly(sf ? sf.jobs.map((j) => ({ hm: j.done, v: j.units })) : []))}
       ${hourChart('📦 Staging', 'totes', hourly(stT.map((t) => ({ hm: t.hm, v: 1 }))))}
       ${hourChart('🔍 QC', 'totes', hourly(qcT.map((t) => ({ hm: t.hm, v: 1 }))))}</div>`;
-    const DL = `<details class="dl"><summary class="g">⬇️ Reports</summary><div class="dlm"><button id="p1">🏆 Sortation heroes</button><button id="p2">📦 Staging heroes</button><button id="p5">🔍 QC heroes</button><button id="p3">📊 Manager summary</button><button class="g" id="p4">Jobs CSV</button></div></details>`;
+    const DL = `<details class="dl"><summary class="g">⬇️ Reports</summary><div class="dlm"><button id="p1">🏆 Sortation heroes</button><button id="p2">📦 Staging heroes</button><button id="p5">🔍 QC heroes</button><button id="p3">📊 Manager summary</button><button id="p6">💬 WhatsApp message</button><button class="g" id="p4">Jobs CSV</button></div></details>`;
     const KP = [
       kpi('Picking — done', fmt(pkT.reduce((a, j) => a + j.qty, 0)), `units · ${pkT.length} jobs · ${new Set(pkT.map((j) => j.login)).size} pickers`, 'dark'),
       kpi('Sortation — done', sf ? fmt(sU) : '—', sf ? `units · ${fmt(sTo)} totes · ${sf.jobs.length} jobs · ${esc(shiftLabel(key))}` : 'No data', 'dark'),
@@ -1318,6 +1382,12 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
       const d = (qcT.map((t) => t.at).sort().pop() || '').slice(0, 10);
       await downloadPdf(qcHeroesHtml(qcT, shiftLabel(key), d), `QC Heroes ${d} ${key}.pdf`);
     });
+    $('p6').onclick = async () => {
+      const W = whoCompute({ stT, sf, qcT, label: shiftLabel(key), key, date: selDate, idleMin: acfg().idle });
+      const txt = waText({ key, W, pick: pkT.reduce((a, j) => a + j.qty, 0), sU, stTotes: stT.length, qcQ, qcIss, sp, gp: gp.filter((p) => !EXTRA_NAMES[p.login.slice(0, 8).toUpperCase()]), qp });
+      try { await navigator.clipboard.writeText(txt); status('✔ الرسالة اتنسخت'); } catch (e) {}
+      window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
+    };
     $('p4').onclick = run($('p4'), async () => {
       if (!sf) return status('No data');
       download(`sortation-${fileDate(sf.date)}-${key}.csv`, csvOf(sf));

@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<link rel="manifest" href="/manifest.json"><link rel="apple-touch-icon" href="/icon-180.png"><meta name="theme-color" content="#F1E02E">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="CAIID01">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <title>CAIID01 Dashboard</title>
@@ -118,6 +120,23 @@ details.fold{margin-top:14px}details.fold summary{cursor:pointer;font-weight:700
 .alerts{flex-wrap:nowrap;overflow-x:auto;align-items:center;gap:6px}.alerts .al{flex:0 0 auto;max-width:none;padding:6px 12px;border-radius:999px;font-size:12.5px;font-weight:600;flex-direction:row;white-space:nowrap;border-inline-start-width:4px}.alh{font-size:16px}.alerts .alc{margin-inline-start:auto;display:flex;gap:4px}
 .kpis.k1,.kpis.k2{grid-template-columns:repeat(2,minmax(0,320px))}.kpis.k1{grid-template-columns:minmax(0,320px)}.kpis{margin-bottom:14px}
 .sub2{font-size:11px;color:var(--muted);margin-top:2px}
+.plan h2{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.plan h2 span{font-size:12px;font-weight:600;background:var(--soft);border-radius:999px;padding:3px 10px;color:var(--muted)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin:10px 0}.pbox{border:1px solid var(--line);border-inline-start:5px solid var(--ok);border-radius:12px;padding:10px 12px;background:var(--soft)}.pbox.bad{border-inline-start-color:var(--red)}.pbox.na{border-inline-start-color:var(--muted)}
+.pbox .pt{font-weight:800}.pbox .pv{font-size:24px;font-weight:800;margin:2px 0}.pbox .pv small{font-size:12px;color:var(--muted);font-weight:600}.pbox .pl{font-size:12.5px;color:var(--muted);margin-top:2px}.pbox .pl b{color:var(--ink)}
+.tips{margin:6px 0 0;padding-inline-start:18px;line-height:1.9;font-size:14px}.tips li.bad{color:var(--red)}.tips li.good{color:var(--ok)}
+@media (max-width:700px){
+ header{flex-wrap:wrap;gap:8px}header h1{font-size:17px}.ctl{gap:6px;flex-wrap:wrap}.ctl select,.ctl button,.dl summary{font-size:13px;padding:7px 8px}
+ .nav{overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none}.nav::-webkit-scrollbar{display:none}.nav .tab{flex:0 0 auto;white-space:nowrap}
+ .card{padding:12px;border-radius:14px}.phd select{width:100%}.whos{flex-wrap:wrap}.whos input{width:100%}
+ .chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.chip{flex:0 0 auto}.chips .sep{flex:0 0 1px}
+ .ptab,.ptab tbody{display:block}.ptab tr:first-child{display:none}
+ .ptab tr{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:10px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;background:var(--card)}
+ .ptab td{border:0!important;padding:0!important;background:transparent!important}.ptab td:nth-child(2){justify-self:end}.ptab td:nth-child(3){grid-column:1}.ptab td:nth-child(4){justify-self:end;text-align:end}.ptab td:nth-child(5){grid-column:1/-1}
+ .ptab tr.w-idle{border-inline-start:5px solid var(--amb);background:var(--idlebg)}.ptab tr.w-none{border-inline-start:5px solid var(--red);background:var(--nonebg)}.ptab tr.w-ok{border-inline-start:5px solid var(--ok);background:var(--okbg)}
+ .ptab tr.w-ok td,.ptab tr.w-idle td,.ptab tr.w-none td{background:none!important}
+ .alerts{padding:6px 10px}.dlm{inset-inline-end:auto;inset-inline-start:0}
+ table{font-size:13px}.kpi .v{font-size:22px}
+}
 </style>
 </head>
 <body>
