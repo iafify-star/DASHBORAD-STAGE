@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      5.2
+// @version      5.3
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @match        https://dashborad-stage.iafify.workers.dev/*
@@ -385,6 +385,7 @@
         shown: total, sortedShown: sorted, container: total, units: sorted, missing: +r[I('missing_qty')] || 0,
         totes: countList(r[I('destination_tote_barcodes')]), pallets: countList(r[I('destination_pallet_barcodes')]),
         reassigned: !!(r[I('reassignment_history')] || '').trim(), unverified: false,
+        dtIds: String(r[I('destination_tote_barcodes')] || '').split(/[\s,;|\[\]"']+/).filter((x) => /^[A-Z0-9_]{6,}$/i.test(x)),
       });
     }
     return { jobs, open };

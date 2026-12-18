@@ -17,7 +17,7 @@
  */
 
 // بيمسح صفوف التاريخ ده ويكتب الجديدة — كله في كتابة واحدة (أسرع بكتير من مسح صف صف)
-const CODE_VERSION = '4.4'; // رقم نسخة الكود — بيظهر لما تفتح لينك الـ Web app
+const CODE_VERSION = '4.5'; // رقم نسخة الكود — بيظهر لما تفتح لينك الـ Web app
 
 function replaceDay(sh, date, rows) {
   const last = sh.getLastRow(), ncol = Math.max(sh.getLastColumn(), rows[0].length);
@@ -45,18 +45,25 @@ function doPost(e) {
       const sh = ss.getSheetByName('Sort_Jobs');
       const date = d.sort.dateIso || d.sort.date || '';
       const rows = d.sort.jobs.map((j) => [date, j.id, j.login, j.pid, j.name, j.lead ? 'Y' : '', j.created, j.done,
-        j.units, j.shown, j.missing, j.totes, j.pallets, j.cont || '', j.started || '']);
+        j.units, j.shown, j.missing, j.totes, j.pallets, j.cont || '', j.started || '', (j.dtIds || []).join(' ')]);
       if (sh.getRange(1, 15).getValue() !== 'Started') sh.getRange(1, 15).setValue('Started'); // عمود جديد: Job Started At
+      if (sh.getRange(1, 16).getValue() !== 'Dest Tote IDs') sh.getRange(1, 16).setValue('Dest Tote IDs'); // التوتس اللي السورتر حط فيها (لربط مشاكل الـ QC)
       replaceDay(sh, date, rows);
     }
 
     // ---------- Staging_Totes ----------
     if (d.stageTotes && d.stageTotes.rows && d.stageTotes.rows.length) {
       const sh = ss.getSheetByName('Staging_Totes');
-      if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).clearContent();
       const at = d.stageTotes.at || now;
-      const rows = d.stageTotes.rows.map((r) => [at, r[0], r[2], r[1], r[7] ? 'Y' : '', r[3], r[4], r[5], r[6] || '', r[8] || '']);
-      sh.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
+      const rows = d.stageTotes.rows.map((r) => [at, r[0], r[2], r[1], r[7] ? 'Y' : '', r[3], r[4], r[5], r[6] || '', r[8] || ''].map((x) => String(x == null ? '' : x)));
+      // هيستوري: نشيل بس الأيام اللي جت في الإكسبورت ده ونكتبها من جديد، ونسيب الأيام التانية (آخر 14 يوم)
+      const dayOf = (v) => String(v || '').slice(0, 10), fresh = new Set(rows.map((r) => dayOf(r[7])));
+      const cut = Utilities.formatDate(new Date(Date.now() - 14 * 864e5), 'Africa/Cairo', 'yyyy-MM-dd');
+      const last = sh.getLastRow();
+      const old = last > 1 ? sh.getRange(2, 1, last - 1, 10).getDisplayValues().filter((r) => r[1] && !fresh.has(dayOf(r[7])) && dayOf(r[7]) >= cut) : [];
+      const all = old.concat(rows);
+      if (last > 1) sh.getRange(2, 1, last - 1, Math.max(10, sh.getLastColumn())).clearContent();
+      if (all.length) sh.getRange(2, 1, all.length, 10).setNumberFormat('@').setValues(all);
     }
 
     // ---------- Dispatch_Pallets ----------
@@ -91,10 +98,15 @@ function doPost(e) {
     if (d.roster && d.roster.rows && d.roster.rows.length) {
       const H = ['Date', 'Read At', 'Employee ID', 'Name', 'Team', 'Sub-Team', 'Shift', 'Status', 'Today'];
       const sh = ss.getSheetByName('Roster') || ss.insertSheet('Roster');
-      sh.clearContents();
       const rows = d.roster.rows.map((r) => [d.roster.date || '', d.roster.at || now].concat(r.slice(0, 7)).map((x) => String(x == null ? '' : x)));
+      // هيستوري الحضور: يوم النهارده بيتكتب من جديد، والأيام اللي قبله بتفضل (آخر 31 يوم)
+      const cut = Utilities.formatDate(new Date(Date.now() - 31 * 864e5), 'Africa/Cairo', 'yyyy-MM-dd');
+      const last = sh.getLastRow();
+      const old = last > 1 ? sh.getRange(2, 1, last - 1, H.length).getDisplayValues().filter((r) => r[0] && r[0] !== (d.roster.date || '') && r[0] >= cut) : [];
+      sh.clearContents();
       sh.getRange(1, 1, 1, H.length).setValues([H]);
-      sh.getRange(2, 1, rows.length, H.length).setNumberFormat('@').setValues(rows);
+      const all = old.concat(rows);
+      sh.getRange(2, 1, all.length, H.length).setNumberFormat('@').setValues(all);
     }
 
     // ---------- Pallet_Releases (مين قفل/عمل Release لكل بالتة — آخر يومين) ----------
