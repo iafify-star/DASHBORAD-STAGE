@@ -908,6 +908,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   const LANG = () => LS('dash_lang') || 'en';
   // جمل كاملة الأول (الأطول قبل الأقصر)، وبعدين كلمات
   const AR_PHRASES = [
+    ['🗂️ Assignment', '🗂️ التوزيع'], ['stopped ', 'واقف '], ['helping · main ', 'بيساعد · أساسي '], ['Last: ', 'آخر حاجة: '], [' at ', ' الساعة '], ['more stopped', 'كمان واقفين'],
     ['👥 People', '👥 الناس'], ['People —', 'الناس —'], ['All shifts', 'كل الورديات'], [' job open for ', ' جوبة مفتوحة من '], ['last scan ', 'آخر سكان من '], ['since ', 'من '], ['Activity: ', 'النشاط: '], ['Attendance date: ', 'الحضور: '],
     ['Everyone present', 'كل الحاضرين'], ['All processes', 'كل العمليات'], ['Working now', 'شغال فين دلوقتي'], ['Idle for', 'واقف بقاله'], ['Done today', 'عمل النهارده'], ['All outbound', 'كل الأوت باوند'],
     ['Did staging but not in this list', 'عمل استيدج ومش في القايمة'], ['Not present', 'مش حاضر'], ['nothing yet', 'لسه ما عملش'], ['all period', 'الفترة كلها'], ['Click for full day', 'دوس تشوف يومه كله'],
@@ -970,9 +971,9 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     if (LANG() === 'ar') e.textContent = trText(e.textContent);
   }
   /* ===================== ⚠️ التنبيهات ===================== */
-  const ACFG_DEF = { stale: 25, sortOpen: 60, pickOpen: 45, idle: 30, penTotes: 150, palletAge: 3 };
+  const ACFG_DEF = { stale: 25, sortOpen: 60, pickOpen: 45, idle: 10, penTotes: 150, palletAge: 3 };
   const ACFG_LBL = { stale: 'Data older than (min)', sortOpen: 'Sort job open longer than (min)', pickOpen: 'Picking job open longer than (min)', idle: 'Stage idle for (min)', penTotes: 'Pending staging totes over', palletAge: 'Pallet waiting longer than (hours)' };
-  const acfg = () => { let o = {}; try { o = JSON.parse(LS('alert_cfg') || '{}'); } catch (e) {} return { ...ACFG_DEF, ...o }; };
+  const acfg = () => { let o = {}; try { o = JSON.parse(LS('alert_cfg') || '{}'); } catch (e) {} if (o.idle === 30 && !o.idleV2) delete o.idle; /* الافتراضي القديم 30 → بقى 10 */ return { ...ACFG_DEF, ...o }; };
   function computeAlerts(ctx) {
     const c = acfg(), out = [], now = Date.now();
     const upd = tsMs(DATA.updatedAt);
@@ -985,7 +986,13 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     const W = whoCompute({ ...ctx, idleMin: c.idle });
     if (W) {
       const idle = W.pres.filter((r) => r.cls === 'idle'), none = W.pres.filter((r) => r.cls === 'none');
-      if (idle.length) out.push({ lv: 'amber', id: 'idle:' + idle.map((r) => r.k).join(','), t: `${idle.length} Stage ${(ROSTER_SHIFT[ctx.key] || '').toLowerCase()} idle ${c.idle}m+`, d: idle.slice(0, 5).map((r) => r.name.split(' ').slice(0, 2).join(' ')).join(' · '), go: 'people' });
+      // تنبيه لكل شخص كان شغال ووقف أكتر من الحد (افتراضي 10 دقايق) — أحمر بعد 30 دقيقة
+      const st2 = idle.sort((a, b) => b.idleMs - a.idleMs);
+      for (const r of st2.slice(0, 8)) {
+        const m = Math.floor(r.idleMs / 60000), last = Object.keys(r.a).sort((x, y) => r.a[y].last - r.a[x].last)[0] || '';
+        out.push({ lv: m >= 30 ? 'red' : 'amber', id: `stop:${r.k}:${Math.floor(r.lastT / 60000)}:${m >= 30 ? 2 : 1}`, t: `⏸ ${r.name.split(' ').slice(0, 2).join(' ')} — stopped ${elapsedStr(r.idleMs)}`, d: `Last: ${last} at ${new Date(r.lastT).toTimeString().slice(0, 5)}`, go: 'people', q: r.id });
+      }
+      if (st2.length > 8) out.push({ lv: 'amber', id: 'stopmore', t: `+${st2.length - 8} more stopped ${c.idle}m+`, go: 'people' });
       if (none.length) out.push({ lv: 'amber', id: 'none:' + none.map((r) => r.k).join(','), t: `${none.length} present but no activity`, d: none.slice(0, 5).map((r) => r.name.split(' ').slice(0, 2).join(' ')).join(' · '), go: 'people' });
     }
     const pen = num((DATA.stage || {}).penTotes);
@@ -996,7 +1003,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   }
   function alertsBar(list) {
     const on = LS('alert_notify') === '1';
-    const items = list.map((a) => `<div class="al ${a.lv}" ${a.go ? `data-go="${a.go}"` : ''} title="${esc(a.d || '')}">${a.lv === 'red' ? '🔴' : '🟠'} ${esc(a.t)}</div>`).join('');
+    const items = list.map((a) => `<div class="al ${a.lv}" ${a.go ? `data-go="${a.go}"` : ''} ${a.q ? `data-q="${esc(a.q)}"` : ''} title="${esc(a.d || '')}">${/^⏸/.test(a.t) ? '' : a.lv === 'red' ? '🔴 ' : '🟠 '}${esc(a.t)}</div>`).join('');
     return `<div class="alerts"><span class="alh">🔔</span>${items || '<div class="al ok">✅ All good — no alerts</div>'}
       <div class="alc"><button class="g sm" id="anot" title="Desktop notification + sound for new red alerts">${on ? '🔔 On' : '🔕 Off'}</button><button class="g sm" id="acfg" title="Alert limits">⚙️</button></div></div>`;
   }
@@ -1166,6 +1173,53 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     return L.join('\n');
   }
 
+
+  /* ===================== 🗂️ التوزيع الأساسي ===================== */
+  const SECS = ['Picking', 'Sortation', 'Staging', 'QC', 'Pallets'];
+  const SEC_AR = { Picking: '🛒 بيك', Sortation: '🏆 سورت', Staging: '📦 استيدج', QC: '🔍 QC', Pallets: '🚚 ديسباتش', Other: '🔧 حاجة تانية' };
+  const ASG = () => { try { return JSON.parse(LS('assign') || '{}'); } catch (e) { return {}; } };
+  const asgSave = (o) => LS('assign', JSON.stringify(o));
+  const earlyH = () => { const v = +LS('assign_early_h'); return isNaN(v) || LS('assign_early_h') == null ? 2 : v; };
+  // هل إحنا دلوقتي في أول الوردية (الوقت اللي الأقسام بتبقى هادية فيه)؟
+  function inEarly(key) { const st = hmMin((SHIFTS[key] || SHIFTS.all).from); if (st == null || key === 'all' || key === 'custom') return false; const d = new Date(), n = d.getHours() * 60 + d.getMinutes(); return (n - st + 1440) % 1440 < earlyH() * 60; }
+  // حالة الشخص بالنسبة لتوزيعه: في قسمه / في قسم أول الوردية / بيساعد في حتة تانية
+  function asgState(r, key) {
+    const g = ASG()[r.k]; if (!g || !g.main) return null;
+    const allowed = [g.main, ...(g.extra || [])], early = inEarly(key) && g.early;
+    const now = r.nowAt || '';
+    if (!now) return { g, tag: '', cls: '' };
+    if (allowed.includes(now)) return { g, tag: '✅', cls: 'in' };
+    if (early && g.early === now) return { g, tag: '🌅', cls: 'early' };
+    return { g, tag: '↔️', cls: 'away' };
+  }
+  function shareOf(r) { const tot = Object.values(r.a).reduce((a, v) => a + (v.unit === 'units' ? v.n / 20 : v.n), 0) || 0; /* تقريب: كل 20 قطعة ≈ توت */
+    return Object.entries(r.a).map(([k, v]) => [k, tot ? Math.round((v.unit === 'units' ? v.n / 20 : v.n) / tot * 100) : 0, v]).sort((a, b) => b[1] - a[1]); }
+  function assignTab(ctx) {
+    const W = whoCompute(ctx);
+    if (!W) return '<div class="card"><div class="empty">No attendance yet — press "🔄 Refresh" in Minutes.</div></div>';
+    const A = ASG(), all = [...W.pres, ...W.abs].sort((x, y) => x.name.localeCompare(y.name));
+    const opt = (v, cur, blank) => `${blank ? `<option value="">${blank}</option>` : ''}${[...SECS, 'Other'].map((k) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${SEC_AR[k]}</option>`).join('')}`;
+    const early = inEarly(ctx.key);
+    // ملخص: المخطط مقابل الفعلي دلوقتي
+    const plan = {}, act = {};
+    for (const r of W.pres) { const g = A[r.k]; const sec = g && g.main ? (early && g.early ? g.early : g.main) : null; if (sec) plan[sec] = (plan[sec] || 0) + 1; if (r.cls === 'ok' && r.nowAt) act[r.nowAt] = (act[r.nowAt] || 0) + 1; }
+    const box = SECS.map((k) => { const pl = plan[k] || 0, ac = act[k] || 0, d = ac - pl;
+      return `<div class="sbox ${pl && d < 0 ? 'low' : ''}"><div class="t">${SEC_AR[k]}</div><div class="v">${ac}<small> / ${pl}</small></div><div class="d">${!pl && !ac ? '—' : d === 0 ? 'مظبوط' : d > 0 ? `+${d} زيادة` : `${-d} ناقص`}</div></div>`; }).join('');
+    const rows = all.map((r) => { const g = A[r.k] || {}, s2 = asgState(r, ctx.key), sh = shareOf(r);
+      return `<tr class="${r.present || r.cls === 'ok' || r.cls === 'idle' ? '' : 'absr'}"><td><b>${esc(r.name)}</b><div class="id">${esc(r.id)}</div></td>
+        <td><select class="asg" data-k="${esc(r.k)}" data-f="main">${opt('', g.main, '— اختار —')}</select></td>
+        <td><select class="asg" data-k="${esc(r.k)}" data-f="early">${opt('', g.early, 'زي الأساسي')}</select></td>
+        <td><div class="exs">${SECS.filter((k) => k !== g.main).map((k) => `<label class="ex"><input type="checkbox" class="asgx" data-k="${esc(r.k)}" value="${k}" ${(g.extra || []).includes(k) ? 'checked' : ''}>${SEC_AR[k].split(' ')[0]}</label>`).join('')}</div></td>
+        <td>${r.cls === 'ok' ? `${s2 ? `<span class="ag ${s2.cls}">${s2.tag}</span> ` : ''}<b>${SEC_AR[r.nowAt] || esc(r.nowAt)}</b>` : r.cls === 'idle' ? `<span class="muted">⏸ واقف ${elapsedStr(r.idleMs)}</span>` : r.present ? '<span class="muted">لسه ما بدأش</span>' : '<span class="muted">غايب</span>'}</td>
+        <td>${sh.length ? sh.map(([k, pc, v]) => `<span class="pc ${k === g.main ? 'mn' : ''}" title="${fmt(v.n)} ${v.unit}">${SEC_AR[k] || k} ${pc}%</span>`).join('') : '<span class="muted">—</span>'}</td></tr>`; }).join('');
+    return `<div class="card" dir="rtl"><div class="phd"><h2>🗂️ التوزيع الأساسي <span>${early ? `🌅 دلوقتي أول الوردية (أول ${earlyH()} ساعة)` : 'التوزيع العادي'}</span></h2>
+      <label class="muted">أول الوردية = أول <select id="earlyh">${[0, 1, 2, 3, 4].map((h) => `<option ${h === earlyH() ? 'selected' : ''}>${h}</option>`).join('')}</select> ساعة</label></div>
+      <div class="sgrid">${box}</div>
+      <p class="note">الرقم الكبير = شغالين دلوقتي في القسم، والصغير = المخطط حسب التوزيع. ✅ في قسمه · 🌅 في قسم أول الوردية · ↔️ بيساعد في حتة تانية (عادي — مش تنبيه).</p>
+      <table class="atab"><tr><th>الاسم</th><th>القسم الأساسي</th><th>أول الوردية (لو قسمه هادي)</th><th>ممكن يشتغل كمان في</th><th>شغال فين دلوقتي</th><th>شغله النهارده</th></tr>${rows}</table>
+      <p class="note">التوزيع بيتحفظ على الجهاز ده (المتصفح ده). "ممكن يشتغل كمان في" = أقسام مسموح يتنقل لها من غير ما يتعلم ↔️. نسبة الشغل تقريبية (كل 20 قطعة ≈ توت).</p></div>`;
+  }
+
   /* ===================== 👥 الناس — الصفحة الأساسية ===================== */
   const PIC = { Picking: '🛒', Sortation: '🏆', Staging: '📦', QC: '🔍', Pallets: '🚚' };
   function peopleTab(ctx) {
@@ -1180,7 +1234,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     const ord = { idle: 0, none: 1, ok: 2 };
     list = list.sort((x, y) => ord[x.cls] - ord[y.cls] || y.idleMs - x.idleMs || x.name.localeCompare(y.name));
     const badge = { ok: '<span class="st ok">🟢 Working</span>', idle: '<span class="st idle">🟡 Idle</span>', none: '<span class="st none">🔴 No activity</span>' };
-    const nowCell = (r) => r.cls === 'ok' ? `<b>${PIC[r.nowAt] || ''} ${esc(r.nowAt)}</b><div class="sub2">${esc(r.where.replace(/^[^—]*— ?/, ''))}</div>`
+    const nowCell = (r) => r.cls === 'ok' ? `${(() => { const a2 = asgState(r, ctx.key); return a2 && a2.cls === 'away' ? `<span class="ag away" title="Main: ${esc(a2.g.main)}">↔️ helping · main ${esc(a2.g.main)}</span><br>` : ''; })()}<b>${PIC[r.nowAt] || ''} ${esc(r.nowAt)}</b><div class="sub2">${esc(r.where.replace(/^[^—]*— ?/, ''))}</div>`
       : r.cls === 'idle' ? `<span class="muted">Last: ${PIC[Object.keys(r.a).sort((x, y) => r.a[y].last - r.a[x].last)[0]] || ''} ${esc(r.where.replace(/^Last: /, '').replace(/ — .*/, ''))}</span>` : '<span class="muted">—</span>';
     const idleCell = (r) => r.cls === 'idle' ? `<span class="idl ${r.idleMs > 60 * 60000 ? 'late' : ''}">${elapsedStr(r.idleMs)}</span><div class="sub2">since ${new Date(r.lastT).toTimeString().slice(0, 5)}</div>`
       : r.cls === 'ok' ? '<span class="idl ok">—</span>' : '<span class="muted">all period</span>';
@@ -1322,9 +1376,10 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
         </div></header>
       <main>
         ${alertsBar(ALR)}
-        <div class="nav">${[['people', '👥 People'], ['sum', '📊 Summary'], ['pick', '🛒 Picking'], ['sort', '🏆 Sortation'], ['stage', '📦 Staging'], ['qc', '🔍 QC'], ['disp', '🚚 Dispatch']].map(([k, l]) => `<button class="tab ${tabNow === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
+        <div class="nav">${[['people', '👥 People'], ['assign', '🗂️ Assignment'], ['sum', '📊 Summary'], ['pick', '🛒 Picking'], ['sort', '🏆 Sortation'], ['stage', '📦 Staging'], ['qc', '🔍 QC'], ['disp', '🚚 Dispatch']].map(([k, l]) => `<button class="tab ${tabNow === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
         ${KSHOW.length ? `<div class="kpis k${KSHOW.length}">${KSHOW.map((i) => KP[i]).join('')}</div>` : ''}
         ${tabNow === 'sum' ? charts : ''}
+        ${tabNow === 'assign' ? assignTab({ stT, sf, qcT, label: shiftLabel(key), key, date: selDate, idleMin: acfg().idle }) : ''}
         ${tabNow === 'people' ? peopleTab({ stT, sf, qcT, label: shiftLabel(key), key, date: selDate, idleMin: acfg().idle })
           : tabNow === 'sort' ? openJobsCard() + `<div class="card" style="margin-top:14px"><h2>🏆 Sortation productivity <span>${sf ? esc(sf.date || '') + ' · ' + esc(sf.shiftLabel) : ''}</span></h2>
             <table><tr><th class="n">#</th><th>Sorter</th><th class="n">Jobs</th><th class="n">Totes</th><th class="n">Units</th><th></th></tr>${sRows}</table></div>` + jobsDone(sf)
@@ -1353,6 +1408,10 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     if ($('wt')) $('wt').onchange = () => { LS('who_team', $('wt').value); render(); };
     if ($('wqb')) { const go = () => { LS('who_q', $('wq').value.trim()); render(); }; $('wqb').onclick = go; $('wq').onkeydown = (e) => { if (e.key === 'Enter') go(); }; }
     if ($('wqc')) $('wqc').onclick = () => { LS('who_q', ''); render(); };
+    document.querySelectorAll('select.asg').forEach((el) => (el.onchange = () => { const A = ASG(); const g = (A[el.dataset.k] ||= {}); g[el.dataset.f] = el.value || undefined; if (!g.main && !g.early) delete A[el.dataset.k]; asgSave(A); render(); }));
+    document.querySelectorAll('input.asgx').forEach((el) => (el.onchange = () => { const A = ASG(); const g = (A[el.dataset.k] ||= {}); const s3 = new Set(g.extra || []); el.checked ? s3.add(el.value) : s3.delete(el.value); g.extra = [...s3]; asgSave(A); }));
+    if ($('earlyh')) $('earlyh').onchange = (e) => { LS('assign_early_h', e.target.value); render(); };
+    document.querySelectorAll('.al[data-q]').forEach((el) => el.addEventListener('click', () => { LS('who_q', el.dataset.q); }, true));
     document.querySelectorAll('[data-pf]').forEach((b) => (b.onclick = () => { LS('ppl_f', b.dataset.pf); render(); }));
     document.querySelectorAll('[data-pp]').forEach((b) => (b.onclick = () => { LS('ppl_p', b.dataset.pp); render(); }));
     document.querySelectorAll('.prow').forEach((tr) => (tr.onclick = () => { LS('who_q', tr.dataset.q); render(); const c = $('pcard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
