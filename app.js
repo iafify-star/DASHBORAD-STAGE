@@ -918,6 +918,8 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   const LANG = () => LS('dash_lang') || 'en';
   // جمل كاملة الأول (الأطول قبل الأقصر)، وبعدين كلمات
   const AR_PHRASES = [
+    ['Break times', 'مواعيد البريك'], ['Night', 'النايت'], ['Morning', 'الصبح'], ['Evening', 'المسا'], ['Start a break now:', 'ابدأ بريك دلوقتي:'], ['Break on until', 'بريك لحد'], ['End break', 'خلّص البريك'], ['+ Add break', '+ ضيف بريك'], ['(selected)', '(المختارة)'], ['On break', 'في بريك'], ['☕ Break', '☕ بريك'],
+    ['During a break, nobody counts as stopped, no stop alerts, and break time isn\'t counted in work time or stops. Saved on this browser.', 'وقت البريك محدش بيتحسب واقف، ومفيش تنبيهات وقفة، ووقت البريك مش بيتحسب في وقت الشغل ولا الوقفات. بيتحفظ على المتصفح ده.'],
     ['📅 Week', '📅 الأسبوع'], ['Week summary', 'ملخص الأسبوع'], ['Most steady (work time %)', 'الأثبت (نسبة وقت الشغل)'], ['Most stops (10m+)', 'أكتر وقفات (10د+)'], ['Most absent', 'أكتر غياب'], ['Days worked', 'أيام شغل'], ['Present / absent', 'حضور / غياب'], ['Work time', 'وقت الشغل'], ['Stops', 'وقفات'], ['Output', 'الإنتاج'], ['stops · longest ', 'وقفات · أطولها '], [' days', ' أيام'],
     ['QC issues traced', 'مصدر مشاكل الـ QC'], ['Who the issues came from', 'المشاكل جت من مين'], ['Totes with issues', 'توتس فيها مشاكل'], ['Each tote', 'كل توت'], ['QC time', 'وقت الـ QC'], ['QC by', 'عمل QC'], ['Sorted by', 'اتسرت بإيد'], ['Staged by', 'اتعمل استيدج بإيد'], ['linked to a sorter / stager', 'اتربطت بسورتر / استيدجر'], ['totes with issues', 'توت فيها مشاكل'],
     ['📤 Release', '📤 الريليز'], ['📤 Pallet release', '📤 بالتات الريليز'], ['Pallets released per hour', 'بالتات ريليز في الساعة'], ['Pallets released', 'بالتات ريليز'], ['Latest releases', 'آخر الريليز'], ['Released by', 'عمل ريليز'],
@@ -1094,11 +1096,11 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
       const pk = pickOpen[k];
       if (op) { st = 'Working'; cls = 'ok'; where = `Sortation — job started ${elapsedStr(ref - tsMs(jobStart(op)))} ago`; }
       else if (pk) { st = 'Working'; cls = 'ok'; where = `Picking — ${pk.zone || ''} job open for ${elapsedStr(ref - tsMs(pk.cr))}`; }
-      else if (ws2.length && refFor(ws2[0][0]) - ws2[0][1].last <= (ctx.idleMin || 30) * 60000) { st = 'Working'; cls = 'ok'; where = `${ws2[0][0]} — last scan ${ago(ws2[0][1].last)} ago`; }
+      else if (ws2.length && idleGap(ws2[0][1].last, refFor(ws2[0][0])) <= (ctx.idleMin || 30) * 60000) { st = 'Working'; cls = 'ok'; where = `${ws2[0][0]} — last scan ${ago(ws2[0][1].last)} ago`; }
       else if (ws2.length) { st = 'Idle'; cls = 'idle'; where = `Last: ${ws2[0][0]} — ${ago(ws2[0][1].last)} ago`; }
       else { st = present ? 'No activity' : '—'; cls = present ? 'none' : 'abs'; where = present ? 'Not seen in Picking / Sortation / Staging / QC / Pallets' : ''; }
       const lastT = ws2.length ? ws2[0][1].last : 0;
-      return { ...r, k, present, st, cls, where, done, a, lastT, idleMs: cls === 'idle' ? refFor(ws2[0][0]) - lastT : 0, nowAt: op ? 'Sortation' : pk ? 'Picking' : cls === 'ok' && ws2.length ? ws2[0][0] : '', rank: { ok: 0, idle: 1, none: 2, abs: 3 }[cls] };
+      return { ...r, k, present, st, cls, where, done, a, lastT, idleMs: cls === 'idle' ? idleGap(lastT, refFor(ws2[0][0])) : 0, nowAt: op ? 'Sortation' : pk ? 'Picking' : cls === 'ok' && ws2.length ? ws2[0][0] : '', rank: { ok: 0, idle: 1, none: 2, abs: 3 }[cls] };
     });
     const pres = rows.filter((r) => r.present || r.cls === 'ok' || r.cls === 'idle').sort((x, y) => x.rank - y.rank || x.name.localeCompare(y.name));
     const abs = rows.filter((r) => !pres.includes(r)).sort((x, y) => (x.today || 'ZZ').localeCompare(y.today || 'ZZ') || x.name.localeCompare(y.name));
@@ -1195,6 +1197,35 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
 
 
 
+
+  /* ===================== ☕ مواعيد البريك ===================== */
+  // BRK = { night: [['04:00','04:30']], morning: [...], evening: [...] } + بريك دلوقتي مؤقت { until, from }
+  const BRK = () => { try { return JSON.parse(LS('breaks') || '{}'); } catch (e) { return {}; } };
+  const brkSave = (o) => LS('breaks', JSON.stringify(o));
+  // كل فترات البريك (ms) اللي بتقع بين a و b — مواعيد ثابتة لكل الورديات + البريك المؤقت
+  function breakWins(a, b) {
+    const B = BRK(), out = [], d0 = new Date(a); d0.setHours(0, 0, 0, 0);
+    for (let day = d0.getTime() - 864e5; day <= b; day += 864e5) for (const k of ['night', 'morning', 'evening']) for (const [f, t] of B[k] || []) {
+      const fm = hmMin(f), tm = hmMin(t); if (fm == null || tm == null) continue;
+      const s0 = day + fm * 60000, e0 = day + (tm > fm ? tm : tm + 1440) * 60000; if (e0 > a && s0 < b) out.push([s0, e0]);
+    }
+    if (B.now && B.now.until > a && B.now.from < b) out.push([B.now.from, B.now.until]);
+    return out;
+  }
+  const brkOverlap = (a, b) => { if (!(b > a)) return 0; let o = 0; for (const [x, y] of breakWins(a, b)) o += Math.max(0, Math.min(b, y) - Math.max(a, x)); return Math.min(o, b - a); };
+  const idleGap = (last, ref) => (ref - last) - brkOverlap(last, ref); // الوقفة من غير وقت البريك
+  const onBreakNow = () => breakWins(Date.now() - 1, Date.now()).length > 0;
+  function breakPanel(key) {
+    const B = BRK(), shifts = [['night', 'Night'], ['morning', 'Morning'], ['evening', 'Evening']];
+    const now = B.now && B.now.until > Date.now() ? B.now : null;
+    return `<div class="bkp" id="bkp"><div class="bkh"><b>☕ Break times</b><button class="g" id="bkx">✕</button></div>
+      <div class="bknow">${now ? `<span class="st idle">☕ Break on until ${new Date(now.until).toTimeString().slice(0, 5)}</span> <button class="g" id="bkend">End break</button>` : `Start a break now: ${[15, 30, 45, 60].map((m) => `<button class="chip" data-bknow="${m}">${m}m</button>`).join('')}`}</div>
+      ${shifts.map(([k, l]) => `<div class="bks ${k === key ? 'cur' : ''}"><div class="bkt">${l}${k === key ? ' (selected)' : ''}</div>
+        ${(B[k] || []).map(([f, t], i) => `<div class="bkr"><input type="time" value="${f}" data-bk="${k}" data-i="${i}" data-f="0"> → <input type="time" value="${t}" data-bk="${k}" data-i="${i}" data-f="1"><button class="g" data-bkdel="${k}" data-i="${i}">🗑</button></div>`).join('')}
+        <button class="chip" data-bkadd="${k}">+ Add break</button></div>`).join('')}
+      <p class="note">During a break, nobody counts as stopped, no stop alerts, and break time isn't counted in work time or stops. Saved on this browser.</p></div>`;
+  }
+
   /* ===================== ⏱️ وقت الشغل الفعلي ===================== */
   // كل حدث (توت استيدج، سطر ميرج، QC، ريليز) = دقيقة شغل، والجوبات (سورت/بيك) من بدايتها لنهايتها؛ وأي فجوة أقل من حد الوقفة بتتحسب شغل
   function personIntervals(k, date) {
@@ -1212,9 +1243,9 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     if (from) iv = iv.map(([a, b]) => [Math.max(a, from), Math.min(b, to || b)]).filter(([a, b]) => b > a);
     if (!iv.length) return { act: 0, span: 0, pct: 0, stops: 0, longest: 0, first: 0, last: 0 };
     let act = 0, cs = iv[0][0], ce = iv[0][1], stops = 0, longest = 0;
-    for (const [a, b] of iv.slice(1)) { if (a - ce <= gap) ce = Math.max(ce, b); else { act += ce - cs; const g = a - ce; stops++; if (g > longest) longest = g; cs = a; ce = b; } }
-    act += ce - cs;
-    const first = iv[0][0], last = Math.max(...iv.map((x) => x[1])), span = last - first;
+    for (const [a, b] of iv.slice(1)) { const g = a - ce - brkOverlap(ce, a); if (g <= gap) ce = Math.max(ce, b); else { act += ce - cs - brkOverlap(cs, ce); stops++; if (g > longest) longest = g; cs = a; ce = b; } }
+    act += ce - cs - brkOverlap(cs, ce);
+    const first = iv[0][0], last = Math.max(...iv.map((x) => x[1])), span = last - first - brkOverlap(first, last);
     return { act, span, pct: span ? Math.round(act / span * 100) : 100, stops, longest, first, last };
   }
   const hm2 = (ms) => { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`; };
@@ -1524,14 +1555,14 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
       kpi('QC — done', fmt(qcQ), `units · ${fmt(qcTo)} totes · ${qcIss} issues · ${esc(shiftLabel(key))}`, 'dark'),
       kpi('Pending Dispatch', DATA.dispatch ? fmt(DATA.dispatch.pallets.reduce((t, r) => t + r[3], 0)) : '—', DATA.dispatch ? `units · ${DATA.dispatch.pallets.length} pallets · live` : 'Run Refresh all in Minutes')];
     const KSHOW = { sum: [0, 1, 2, 3, 4, 5, 6], pick: [0], sort: [1, 2], stage: [3, 4], qc: [5], disp: [6] }[tabNow] || [];
-    $('app').innerHTML = `
+    $('app').innerHTML = `${LS('bk_open') === '1' ? breakPanel(key) : ''}
       <header><img src="${LOGO}"><div><h1>Warehouse Operations Dashboard</h1><div class="sub"><span class="fresh" id="fresh" data-ts="${tsMs(DATA.updatedAt) || ''}"></span> <span id="live" class="live"></span>${so ? ' · sortation ' + esc(so.date || '') : ''} <span class="msg" id="msg"></span></div></div>
         <div class="ctl">
           <select id="dt" title="Sortation day">${(DATA.dates || []).map((d) => `<option ${so && d === so.date ? 'selected' : ''}>${esc(d)}</option>`).join('') || '<option>—</option>'}</select>
           <select id="sh">${Object.entries(SHIFTS).map(([k, v]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
           ${OT_KEYS[key] ? `<select id="ot" title="Overtime hours added to the end of the shift">${[0, 1, 2, 3, 4].map((h) => `<option value="${h}" ${h === otH() ? 'selected' : ''}>${h ? '+' + h + 'h overtime' : 'No overtime'}</option>`).join('')}</select>` : ''}
           ${key === 'custom' ? `<span>From <input type="time" id="cf" value="${SHIFTS.custom.from}"> to <input type="time" id="ct" value="${SHIFTS.custom.to}"></span>` : ''}
-          <button class="y" id="ref">🔄 Refresh</button>${DL}
+          <button class="y" id="ref">🔄 Refresh</button>${DL}<button class="g ${onBreakNow() ? 'bkon' : ''}" id="bkb" title="Break times">☕ ${onBreakNow() ? 'On break' : 'Break'}</button>
           <button class="icon" id="theme" title="Dark / light">${THEME() === 'dark' ? '☀️' : '🌙'}</button>
           <button class="icon" id="lang" title="عربي / English">${LANG() === 'ar' ? 'EN' : 'عربي'}</button>
         </div></header>
@@ -1578,6 +1609,15 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     document.querySelectorAll('.al[data-q]').forEach((el) => el.addEventListener('click', () => { LS('who_q', el.dataset.q); }, true));
     document.querySelectorAll('[data-mgt]').forEach((b) => (b.onclick = () => { LS('mg_type', b.dataset.mgt); render(); }));
     document.querySelectorAll('[data-mgw]').forEach((b) => (b.onclick = () => { LS('mg_wh', b.dataset.mgw); render(); }));
+    $('bkb').onclick = () => { LS('bk_open', LS('bk_open') === '1' ? '0' : '1'); render(); };
+    if ($('bkp')) {
+      $('bkx').onclick = () => { LS('bk_open', '0'); render(); };
+      document.querySelectorAll('[data-bknow]').forEach((b) => (b.onclick = () => { const B = BRK(); B.now = { from: Date.now(), until: Date.now() + +b.dataset.bknow * 60000 }; brkSave(B); render(); }));
+      if ($('bkend')) $('bkend').onclick = () => { const B = BRK(); if (B.now) B.now.until = Date.now(); brkSave(B); render(); };
+      document.querySelectorAll('[data-bkadd]').forEach((b) => (b.onclick = () => { const B = BRK(), k = b.dataset.bkadd; (B[k] ||= []).push({ night: ['04:00', '04:30'], morning: ['13:00', '13:30'], evening: ['21:00', '21:30'] }[k]); brkSave(B); render(); }));
+      document.querySelectorAll('[data-bkdel]').forEach((b) => (b.onclick = () => { const B = BRK(); (B[b.dataset.bkdel] || []).splice(+b.dataset.i, 1); brkSave(B); render(); }));
+      document.querySelectorAll('input[data-bk]').forEach((el) => (el.onchange = () => { const B = BRK(), r = (B[el.dataset.bk] || [])[+el.dataset.i]; if (r && el.value) { r[+el.dataset.f] = el.value; brkSave(B); render(); } }));
+    }
     document.querySelectorAll('[data-pf]').forEach((b) => (b.onclick = () => { LS('ppl_f', b.dataset.pf); render(); }));
     document.querySelectorAll('[data-pp]').forEach((b) => (b.onclick = () => { LS('ppl_p', b.dataset.pp); render(); }));
     document.querySelectorAll('.prow').forEach((tr) => (tr.onclick = () => { LS('who_q', tr.dataset.q); render(); const c = $('pcard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
