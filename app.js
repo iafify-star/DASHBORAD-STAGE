@@ -681,7 +681,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
         rem: S.sortPendingQty !== undefined && S.sortPendingQty !== '' ? { pend: num(S.sortPendingQty), prog: num(S.sortInProgQty), qty: num(S.sortPendingQty) + num(S.sortInProgQty), at: S.sortCardsAt } : null,
         sort: sel ? { date: sel, at: S.sortScannedAt, jobs: byDate[sel] } : null,
         stage: S.relTotes ? { date: S.stagingDate, relTotes: S.relTotes, relQty: S.relQty, relDs: S.relDs, penTotes: S.penTotes, penQty: S.penQty, penDs: S.penDs, at: S.stagingReadAt } : null,
-        stageTotes: { at: S.exportAt || (totes[0] && totes[0]['Export At']) || '', rows: totes.filter((t) => t.Login).map((t) => [t.Login, t.Name, t['Staff ID'], num(t.Qty), t['Dark Store'], normAt(t['Staged At']), t.Lane, t.Lead === 'Y', t.Tote || '']) },
+        stageTotes: { at: S.exportAt || (totes[0] && totes[0]['Export At']) || '', rows: totes.filter((t) => t.Login).map((t) => [t.Login, t.Name, t['Staff ID'], num(t.Qty), t['Dark Store'], (S.stageTz === 'cairo' ? normAt(t['Staged At']) : utcToCairo(normAt(t['Staged At']))), t.Lane, t.Lead === 'Y', t.Tote || '']) },
       };
       { const ds = [...new Set(DATA.rosterAll.map((r) => r.date))].sort(); const last = ds[ds.length - 1]; DATA.roster = DATA.rosterAll.filter((r) => r.date === last); }
       NAMES = {};
@@ -697,6 +697,13 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     } catch (e) { if (!silent) showLogin('Could not read the sheet: ' + e.message); }
   }
 
+  // الإكسبورت القديم كان بيكتب وقت الاستيدج بتوقيت UTC — بنحوّله لتوقيت مصر (لحد ما السكريبت الجديد يكتبه بتوقيت مصر)
+  function utcToCairo(v) {
+    const m = String(v || '').match(/^(\d{4}-\d\d-\d\d)[ T](\d{1,2}):(\d\d)(?::(\d\d))?/); if (!m) return v || '';
+    const d = new Date(`${m[1]}T${m[2].padStart(2, '0')}:${m[3]}:${m[4] || '00'}Z`); if (isNaN(d)) return v;
+    const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(d);
+    const g = (x) => (f.find((y) => y.type === x) || {}).value; return `${g('year')}-${g('month')}-${g('day')} ${g('hour') === '24' ? '00' : g('hour')}:${g('minute')}:${g('second')}`;
+  }
   const toMin = (hm) => { const m = String(hm || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
   const durOf = (j) => { const s = toMin(j.started || j.created), e = toMin(j.done); /* من Job Started (لو مش موجود: Created) */ if (s === null || e === null) return null; return e >= s ? e - s : e + 1440 - s; };
   const hmStr = (m) => m === null || m === undefined ? '—' : (m >= 60 ? `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, '0')}m` : `${Math.round(m)}m`);

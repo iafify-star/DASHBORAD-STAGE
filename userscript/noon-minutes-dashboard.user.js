@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      5.3
+// @version      5.4
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @match        https://dashborad-stage.iafify.workers.dev/*
@@ -728,6 +728,13 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
 
 
   /* ===================== إنتاجية الاستيدج (من ملف Export) ===================== */
+  // إكسبورت الاستيدج بيطلّع staged_at بتوقيت UTC — بنحوّله لتوقيت مصر
+  function utcToCairo(v) {
+    const m = String(v || '').match(/^(\d{4}-\d\d-\d\d)[ T](\d{1,2}):(\d\d)(?::(\d\d))?/); if (!m) return v || '';
+    const d = new Date(`${m[1]}T${m[2].padStart(2, '0')}:${m[3]}:${m[4] || '00'}Z`); if (isNaN(d)) return v;
+    const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(d);
+    const g = (t) => (f.find((x) => x.type === t) || {}).value; return `${g('year')}-${g('month')}-${g('day')} ${g('hour') === '24' ? '00' : g('hour')}:${g('minute')}:${g('second')}`;
+  }
   function parseStagingCsv(text) {
     const rows = parseCsv(text.replace(/^﻿+/, '').trim());
     const head = rows.shift().map((h) => h.replace(/^﻿+/, '').trim().toLowerCase());
@@ -737,7 +744,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     if (I.by < 0 || I.qty < 0 || I.at < 0) throw new Error('ده مش ملف Export بتاع الاستيدج');
     return rows.filter((r) => r.length > I.by && r[I.by]).map((r) => ({
       loc: r[I.loc], ds: r[I.ds], tote: r[I.tote], qty: +r[I.qty] || 0, cut: r[I.cut] || '',
-      login: (r[I.by] || '').split('@')[0], at: r[I.at] || '', hm: (r[I.at] || '').slice(11, 16), age: +r[I.age] || 0,
+      login: (r[I.by] || '').split('@')[0], at: utcToCairo(r[I.at]), hm: utcToCairo(r[I.at]).slice(11, 16), age: +r[I.age] || 0,
     }));
   }
   function stagingHtml(totes, label, fileName) {
@@ -1098,6 +1105,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const dp = GM_getValue('lastDispatch', null);
     if (dp) Object.assign(summary, { dispatchAt: dp.at, dispatchPallets: dp.pallets.length, dispatchQty: dp.pallets.reduce((a, r) => a + r[3], 0), dispatchTotes: dp.pallets.reduce((a, r) => a + r[4], 0), readyToDispatchQty: dp.readyQty || '' });
     const qc = GM_getValue('lastQc', null);
+    summary.stageTz = 'cairo';
     if (qc) Object.assign(summary, { qcAt: qc.at, qcDate: qc.date, qcSystematicQty: qc.sys || '', qcCompletePct: qc.pct || '' });
     const qcOut = qc ? { at: qc.at, date: qc.date, rows: qc.rows.map(([login, qty, at, stt, mis, exc, dmg, job, tote]) => { const n = nameFor(login); return [login, n.name, n.id, qty, at, stt, mis, exc, dmg, !!EXTRA_NAMES[login.slice(0, 8).toUpperCase()], job, tote]; }) } : null;
     const rel = GM_getValue('palletRel', {});
