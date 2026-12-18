@@ -1113,7 +1113,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     const mx = Math.max(...pts.map((p) => p.v), 1), W = 100 / pts.length;
     const peak = pts.reduce((a, p) => (p.v > a.v ? p : a), pts[0]);
     return `<div class="chart"><div class="ct">${title} <span>${fmt(pts.reduce((a, p) => a + p.v, 0))} ${unit} · peak ${peak.h}:00</span></div>
-      <div class="cbars">${pts.map((p) => `<div class="cb" style="width:${W}%" title="${p.h}:00–${p.h}:59 · ${fmt(p.v)} ${unit}"><span class="cv">${p.v ? fmt(p.v) : ''}</span><i style="height:${(p.v / mx * 100).toFixed(1)}%"></i><span class="ch">${p.h}</span></div>`).join('')}</div></div>`;
+      <div class="cbars">${pts.map((p) => `<div class="cb" style="width:${W}%" title="${p.h}:00–${p.h}:59 · ${fmt(p.v)} ${unit}"><span class="cv">${p.v ? fmt(p.v) : ''}</span><i class="${p === peak ? 'pk' : ''}" style="height:${(p.v / mx * 100).toFixed(1)}%"></i><span class="ch">${p.h}</span></div>`).join('')}</div></div>`;
   }
   function hourly(items) { // items: [{hm, v}]
     const by = {}; for (const it of items) { const h = (it.hm || '').slice(0, 2); if (!h) continue; by[h] = (by[h] || 0) + it.v; }
