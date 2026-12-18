@@ -990,7 +990,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
       const st2 = idle.sort((a, b) => b.idleMs - a.idleMs);
       for (const r of st2.slice(0, 8)) {
         const m = Math.floor(r.idleMs / 60000), last = Object.keys(r.a).sort((x, y) => r.a[y].last - r.a[x].last)[0] || '';
-        out.push({ lv: m >= 30 ? 'red' : 'amber', id: `stop:${r.k}:${Math.floor(r.lastT / 60000)}:${m >= 30 ? 2 : 1}`, t: `⏸ ${r.name.split(' ').slice(0, 2).join(' ')} — stopped ${elapsedStr(r.idleMs)}`, d: `Last: ${last} at ${new Date(r.lastT).toTimeString().slice(0, 5)}`, go: 'people', q: r.id });
+        out.push({ lv: m >= 30 ? 'red' : 'amber', id: `stop:${r.k}:${Math.floor(r.lastT / 60000)}:${m >= 30 ? 2 : 1}`, t: `${r.name.split(' ').slice(0, 2).join(' ')} — stopped ${elapsedStr(r.idleMs)}`, d: `Last: ${last} at ${new Date(r.lastT).toTimeString().slice(0, 5)}`, go: 'people', q: r.id });
       }
       if (st2.length > 8) out.push({ lv: 'amber', id: 'stopmore', t: `+${st2.length - 8} more stopped ${c.idle}m+`, go: 'people' });
       if (none.length) out.push({ lv: 'amber', id: 'none:' + none.map((r) => r.k).join(','), t: `${none.length} present but no activity`, d: none.slice(0, 5).map((r) => r.name.split(' ').slice(0, 2).join(' ')).join(' · '), go: 'people' });
@@ -1003,7 +1003,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   }
   function alertsBar(list) {
     const on = LS('alert_notify') === '1';
-    const items = list.map((a) => `<div class="al ${a.lv}" ${a.go ? `data-go="${a.go}"` : ''} ${a.q ? `data-q="${esc(a.q)}"` : ''} title="${esc(a.d || '')}">${/^⏸/.test(a.t) ? '' : a.lv === 'red' ? '🔴 ' : '🟠 '}${esc(a.t)}</div>`).join('');
+    const items = list.map((a) => `<div class="al ${a.lv}" ${a.go ? `data-go="${a.go}"` : ''} ${a.q ? `data-q="${esc(a.q)}"` : ''} title="${esc(a.d || '')}">${a.lv === 'red' ? '🔴 ' : '🟠 '}${esc(a.t)}</div>`).join('');
     return `<div class="alerts"><span class="alh">🔔</span>${items || '<div class="al ok">✅ All good — no alerts</div>'}
       <div class="alc"><button class="g sm" id="anot" title="Desktop notification + sound for new red alerts">${on ? '🔔 On' : '🔕 Off'}</button><button class="g sm" id="acfg" title="Alert limits">⚙️</button></div></div>`;
   }
@@ -1210,7 +1210,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
         <td><select class="asg" data-k="${esc(r.k)}" data-f="main">${opt('', g.main, '— اختار —')}</select></td>
         <td><select class="asg" data-k="${esc(r.k)}" data-f="early">${opt('', g.early, 'زي الأساسي')}</select></td>
         <td><div class="exs">${SECS.filter((k) => k !== g.main).map((k) => `<label class="ex"><input type="checkbox" class="asgx" data-k="${esc(r.k)}" value="${k}" ${(g.extra || []).includes(k) ? 'checked' : ''}>${SEC_AR[k].split(' ')[0]}</label>`).join('')}</div></td>
-        <td>${r.cls === 'ok' ? `${s2 ? `<span class="ag ${s2.cls}">${s2.tag}</span> ` : ''}<b>${SEC_AR[r.nowAt] || esc(r.nowAt)}</b>` : r.cls === 'idle' ? `<span class="muted">⏸ واقف ${elapsedStr(r.idleMs)}</span>` : r.present ? '<span class="muted">لسه ما بدأش</span>' : '<span class="muted">غايب</span>'}</td>
+        <td>${r.cls === 'ok' ? `${s2 ? `<span class="ag ${s2.cls}">${s2.tag}</span> ` : ''}<b>${SEC_AR[r.nowAt] || esc(r.nowAt)}</b>` : r.cls === 'idle' ? `<span class="muted">🟡 واقف ${elapsedStr(r.idleMs)}</span>` : r.present ? '<span class="muted">لسه ما بدأش</span>' : '<span class="muted">غايب</span>'}</td>
         <td>${sh.length ? sh.map(([k, pc, v]) => `<span class="pc ${k === g.main ? 'mn' : ''}" title="${fmt(v.n)} ${v.unit}">${SEC_AR[k] || k} ${pc}%</span>`).join('') : '<span class="muted">—</span>'}</td></tr>`; }).join('');
     return `<div class="card" dir="rtl"><div class="phd"><h2>🗂️ التوزيع الأساسي <span>${early ? `🌅 دلوقتي أول الوردية (أول ${earlyH()} ساعة)` : 'التوزيع العادي'}</span></h2>
       <label class="muted">أول الوردية = أول <select id="earlyh">${[0, 1, 2, 3, 4].map((h) => `<option ${h === earlyH() ? 'selected' : ''}>${h}</option>`).join('')}</select> ساعة</label></div>
