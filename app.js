@@ -708,12 +708,14 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     const g = (x) => (f.find((y) => y.type === x) || {}).value; return `${g('year')}-${g('month')}-${g('day')} ${g('hour') === '24' ? '00' : g('hour')}:${g('minute')}:${g('second')}`;
   }
   const toMin = (hm) => { const m = String(hm || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
-  const durOf = (j) => { const s = toMin(j.started || j.created), e = toMin(j.done); /* من Job Started (لو مش موجود: Created) */ if (s === null || e === null) return null; return e >= s ? e - s : e + 1440 - s; };
+  const durOf = (j) => { const s = toMin(j.started || j.created), e = toMin(j.done); /* من Job Started (لو مش موجود: Created) — من غير وقت البريك */ if (s === null || e === null) return null; const d = e >= s ? e - s : e + 1440 - s; const b0 = new Date(); b0.setHours(0, 0, 0, 0); const t = b0.getTime() + s * 60000; return Math.max(0, d - Math.round(brkOverlap(t, t + d * 60000) / 60000)); };
   const hmStr = (m) => m === null || m === undefined ? '—' : (m >= 60 ? `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, '0')}m` : `${Math.round(m)}m`);
   // الوقت من أول ما الجوبة اتفتحت لحد دلوقتي (بيتحدّث لوحده كل 30 ثانية)
   const tsMs = (s) => { const m = (s || '').match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/); return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)).getTime() : null; };
   const elapsedStr = (ms) => { if (ms == null || ms < 0) return '—'; const m = Math.floor(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`; };
-  function tickOpen() { document.querySelectorAll('[data-open]').forEach((e) => { const t = +e.dataset.open, ms = Date.now() - t; e.textContent = elapsedStr(ms); e.classList.toggle('late', ms > 60 * 60000); }); }
+  // مدة الجوبة من غير وقت البريك
+  function jobMs(t0, t1) { t1 = t1 || Date.now(); return t0 ? Math.max(0, (t1 - t0) - brkOverlap(t0, t1)) : 0; }
+  function tickOpen() { document.querySelectorAll('[data-open]').forEach((e) => { const t = +e.dataset.open, ms = jobMs(t); e.textContent = elapsedStr(ms); e.classList.toggle('late', ms > 60 * 60000); }); }
   setInterval(tickOpen, 30000);
   const jobStart = (j) => j.startedAt || j.createdAt; // الوقت بيتحسب من Job Started At (لو مش موجود: Created)
 
@@ -730,12 +732,12 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   function xopenCard() {
     const O = DATA.xopen || []; if (!O.length && !(DATA.xdock || []).length) return '';
     const now = Date.now(), IP = O.filter((x) => x.status === 'in_progress').sort((a, b) => (a.st || a.cr).localeCompare(b.st || b.cr)), PD = O.filter((x) => x.status === 'pending').sort((a, b) => b.lines - a.lines || a.cr.localeCompare(b.cr)), oldest = [...PD].sort((a, b) => a.cr.localeCompare(b.cr))[0];
-    const sum = (L, f) => L.reduce((a, x) => a + f(x), 0), age = (t) => elapsedStr(now - tsMs(t));
+    const sum = (L, f) => L.reduce((a, x) => a + f(x), 0), age = (t) => elapsedStr(jobMs(tsMs(t), now));
     return `<div class="card" style="margin-top:14px"><h2>🔁 Cross dock — open now <span>${IP.length} in progress · ${PD.length} pending · ${fmt(sum(O, (x) => x.left))} lines not put away · as of ${esc(DATA.xopenAt || '')}</span></h2>
       <div class="kpis k4" style="margin:10px 0">${[['In progress', IP.length, `${fmt(sum(IP, (x) => x.left))} lines left of ${fmt(sum(IP, (x) => x.lines))}`], ['Pending', PD.length, `${fmt(sum(PD, (x) => x.lines))} lines waiting`], ['Lines not put away', fmt(sum(O, (x) => x.left)), 'in progress + pending'], ['Oldest pending', oldest ? age(oldest.cr) : '—', oldest ? 'since ' + oldest.cr.slice(5, 16) : '']].map(([k, v, d]) => `<div class="kpi p-sort"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('')}</div>
       <h3 style="margin:10px 0 6px">In progress</h3>
       <table><tr><th>Job</th><th>Sorter</th><th>Created</th><th>Started</th><th>Open for</th><th class="n">Put away / lines</th><th class="n">Left</th><th style="width:18%">Progress</th></tr>
-      ${IP.map((x) => { const pc = x.lines ? Math.round(x.put / x.lines * 100) : 0, om = (now - tsMs(x.st || x.cr)) / 60000; return `<tr class="prow" data-q="${esc(nameFor(x.login).id)}"><td class="mono">${esc(x.id)}<div class="id">${esc(x.cont)}</div></td><td><b>${esc(nameFor(x.login).name)}</b><div class="id">${esc(x.login)}</div></td><td>${x.cr.slice(11, 16)}</td><td>${(x.st || '').slice(11, 16)}</td><td class="${om > 60 ? 'late' : ''}"><b>${age(x.st || x.cr)}</b></td><td class="n">${fmt(x.put)} / ${fmt(x.lines)}</td><td class="n big">${fmt(x.left)}</td><td><div class="bar"><i style="width:${pc}%"></i></div><div class="id">${pc}%</div></td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">No cross-dock job in progress</td></tr>'}</table>
+      ${IP.map((x) => { const pc = x.lines ? Math.round(x.put / x.lines * 100) : 0, om = jobMs(tsMs(x.st || x.cr), now) / 60000; return `<tr class="prow" data-q="${esc(nameFor(x.login).id)}"><td class="mono">${esc(x.id)}<div class="id">${esc(x.cont)}</div></td><td><b>${esc(nameFor(x.login).name)}</b><div class="id">${esc(x.login)}</div></td><td>${x.cr.slice(11, 16)}</td><td>${(x.st || '').slice(11, 16)}</td><td class="${om > 60 ? 'late' : ''}"><b>${age(x.st || x.cr)}</b></td><td class="n">${fmt(x.put)} / ${fmt(x.lines)}</td><td class="n big">${fmt(x.left)}</td><td><div class="bar"><i style="width:${pc}%"></i></div><div class="id">${pc}%</div></td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">No cross-dock job in progress</td></tr>'}</table>
       <h3 style="margin:14px 0 6px">Pending — biggest first <span class="muted">${PD.length} containers · ${fmt(sum(PD, (x) => x.lines))} total lines</span></h3>
       <table class="pdtab"><tr><th class="n">#</th><th>container_barcode</th><th class="n">total_lines</th><th style="width:30%"></th><th class="muted">Waiting</th></tr>
       ${PD.map((x, i) => `<tr><td class="n">${i + 1}</td><td class="mono"><b>${esc(x.cont)}</b></td><td class="n big">${fmt(x.lines)}</td><td><div class="bar"><i style="width:${(x.lines / (PD[0].lines || 1) * 100).toFixed(1)}%"></i></div></td><td class="muted ${now - tsMs(x.cr) > 2 * 3600000 ? 'late' : ''}">${age(x.cr)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">No pending cross-dock jobs</td></tr>'}
@@ -762,9 +764,9 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     const op = (DATA.open || []).filter((j) => !j.lead).map((j) => { const n = nameFor(j.login); return { ...j, jid: j.id, nm: j.name || n.name, sid: j.pid || n.id, t0: tsMs(jobStart(j)) }; }).sort((a, b) => (a.t0 || 0) - (b.t0 || 0));
     const readAt = op.length ? op[0].readAt : '';
     const rows = op.map((j) => { const pct = j.total ? Math.round(j.sorted / j.total * 100) : 0; return `<tr><td class="id">${esc(j.jid)}</td><td><b>${esc(j.nm)}</b><div class="id">${esc(j.sid)}</div></td>
-      <td class="n">${esc(j.createdAt.slice(11, 16))}</td><td class="n">${esc((j.startedAt || '—').slice(11, 16) || '—')}</td><td class="n big"><span data-open="${j.t0 || ''}" class="${j.t0 && Date.now() - j.t0 > 3600000 ? 'late' : ''}">${elapsedStr(j.t0 ? Date.now() - j.t0 : null)}</span></td>
+      <td class="n">${esc(j.createdAt.slice(11, 16))}</td><td class="n">${esc((j.startedAt || '—').slice(11, 16) || '—')}</td><td class="n big"><span data-open="${j.t0 || ''}" class="${j.t0 && jobMs(j.t0) > 3600000 ? 'late' : ''}">${elapsedStr(j.t0 ? jobMs(j.t0) : null)}</span></td>
       <td class="n">${fmt(j.sorted)} / ${fmt(j.total)}</td><td class="n">${fmt(j.pending)}</td><td><div class="bar"><i style="width:${pct}%"></i></div><div class="id">${pct}%</div></td></tr>`; }).join('');
-    return `<div class="card" style="margin-bottom:16px"><h2>🟠 Jobs in progress now <span>${op.length} jobs · open time = from Job Started until now${readAt ? ' · quantities as of ' + esc(readAt) : ''}</span></h2>
+    return `<div class="card" style="margin-bottom:16px"><h2>🟠 Jobs in progress now <span>${op.length} jobs · open time = from Job Started until now, break time not counted${readAt ? ' · quantities as of ' + esc(readAt) : ''}</span></h2>
       <table><tr><th>Sorting ID</th><th>Sorter</th><th class="n">Created</th><th class="n">Started</th><th class="n">Open for</th><th class="n">Sorted / Total</th><th class="n">Pending</th><th>Progress</th></tr>
       ${rows || '<tr><td colspan="8" class="empty">No jobs in progress (as of the last refresh)</td></tr>'}</table>
       <p class="note">Red = open for more than 1 hour. Press "🔄 Refresh all" in Minutes to update the list.</p></div>`;
@@ -920,7 +922,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   }
   function pickTab({ pkT, key, date, label }) {
     const pa = pickAgg(pkT), now = Date.now();
-    const open = (DATA.pick || []).filter((j) => /progress/i.test(j.status) && (!date || j.cr.slice(0, 10) === date)).map((j) => ({ ...j, m: (now - tsMs(j.cr)) / 60000 })).sort((a, b) => b.m - a.m);
+    const open = (DATA.pick || []).filter((j) => /progress/i.test(j.status) && (!date || j.cr.slice(0, 10) === date)).map((j) => ({ ...j, m: jobMs(tsMs(j.cr), now) / 60000 })).sort((a, b) => b.m - a.m);
     const zones = {}; for (const j of pkT) { const z = (zones[j.zone || '—'] ||= { jobs: 0, units: 0, people: new Set() }); z.jobs++; z.units += j.qty; z.people.add(j.login); }
     const zl = Object.entries(zones).sort((a, b) => b[1].units - a[1].units);
     const U = pa.reduce((a, p) => a + p.units, 0), mx = pa[0] ? pa[0].units : 1;
@@ -1115,10 +1117,10 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     const c = acfg(), out = [], now = Date.now();
     const upd = tsMs(DATA.updatedAt);
     if (upd && now - upd > c.stale * 60000) out.push({ lv: 'red', id: 'stale', t: `Data is ${elapsedStr(now - upd)} old`, d: 'Is the Minutes tab open with auto refresh on?' });
-    const so = (DATA.open || []).filter((j) => !j.lead).map((j) => ({ ...j, m: (now - tsMs(jobStart(j))) / 60000 })).filter((j) => j.m > c.sortOpen).sort((a, b) => b.m - a.m);
+    const so = (DATA.open || []).filter((j) => !j.lead).map((j) => ({ ...j, m: jobMs(tsMs(jobStart(j)), now) / 60000 })).filter((j) => j.m > c.sortOpen).sort((a, b) => b.m - a.m);
     if (so.length) out.push({ lv: 'red', id: 'sort:' + so.map((j) => j.id).join(','), t: `${so.length} sort job${so.length > 1 ? 's' : ''} open over ${c.sortOpen}m`, d: so.slice(0, 4).map((j) => `${nameFor(j.login).name.split(' ').slice(0, 2).join(' ')} ${elapsedStr(j.m * 60000)}`).join(' · '), go: 'sort' });
     const today = (ctx.date || '');
-    const po = (DATA.pick || []).filter((j) => /progress/i.test(j.status) && (!today || j.cr.slice(0, 10) === today)).map((j) => ({ ...j, m: (now - tsMs(j.cr)) / 60000 })).filter((j) => j.m > c.pickOpen).sort((a, b) => b.m - a.m);
+    const po = (DATA.pick || []).filter((j) => /progress/i.test(j.status) && (!today || j.cr.slice(0, 10) === today)).map((j) => ({ ...j, m: jobMs(tsMs(j.cr), now) / 60000 })).filter((j) => j.m > c.pickOpen).sort((a, b) => b.m - a.m);
     if (po.length) out.push({ lv: 'amber', id: 'pick:' + po.map((j) => j.job).join(','), t: `${po.length} picking job${po.length > 1 ? 's' : ''} open over ${c.pickOpen}m`, d: po.slice(0, 4).map((j) => `${nameFor(j.login).name.split(' ').slice(0, 2).join(' ')} ${elapsedStr(j.m * 60000)}`).join(' · ') });
     const W = whoCompute({ ...ctx, idleMin: c.idle });
     if (W) {
