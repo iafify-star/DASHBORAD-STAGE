@@ -745,7 +745,11 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     let cur = [ev[0][0], ev[0][1]];
     for (const [a, b] of ev.slice(1)) { if (a - cur[1] > GAP) { seg.push(cur); idle.push([cur[1], a]); cur = [a, b]; } else cur[1] = Math.max(cur[1], b); }
     seg.push(cur);
-    const t0 = ev[0][0], t1 = Math.max(...ev.map((e) => e[1]));
+    const t0 = ev[0][0], tLast = Math.max(...ev.map((e) => e[1]));
+    // لو اليوم ده النهارده: نكمّل لحد دلوقتي — الوقت من آخر حركة لحد دلوقتي بيتحسب "مش شغال" (من غير البريك)
+    const isToday = day === new Date().toLocaleDateString('en-CA'), nowMs = Date.now();
+    const t1 = isToday && nowMs > tLast ? nowMs : tLast;
+    if (t1 > tLast && (t1 - tLast) - brkOverlap(tLast, t1) > GAP) idle.push([tLast, t1, true]);
     const hm = (ms) => new Date(ms).toTimeString().slice(0, 5);
     const H0 = new Date(t0); H0.setMinutes(0, 0, 0);
     const rows = [];
@@ -757,17 +761,17 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
       const pu = pk.filter((j) => j.cl && inH(tsMs(j.cl))).reduce((a, j) => a + j.qty, 0);
       const su = so.filter((j) => inH(tsMs(`${day} ${j.done}`))).reduce((a, j) => a + j.units, 0);
       const sq = st.filter((t) => inH(tsMs(t.at)));
-      const idleH = Math.max(0, (Math.min(he, t1) - Math.max(h, t0)) / 60000 - busy); // الوقت قبل أول حركة وبعد آخر حركة مش بيتحسب
+      const idleH = Math.max(0, (Math.min(he, t1) - Math.max(h, t0) - brkOverlap(Math.max(h, t0), Math.min(he, t1))) / 60000 - busy); // الوقت قبل أول حركة مش بيتحسب، وبعد آخر حركة بيتحسب لحد دلوقتي
       rows.push(`<tr class="${busy < 1 ? 'w-none' : idleH >= 30 ? 'w-idle' : ''}"><td class="n"><b>${hm(h)}–${hm(he)}</b></td>
         <td class="n">${pu ? `${fmt(pu)} <span class="id">(${c('Picking')} jobs)</span>` : '—'}</td><td class="n">${su ? fmt(su) : '—'}</td>
         <td class="n">${sq.length ? `${sq.length} <span class="id">(${fmt(sq.reduce((a, t) => a + t.qty, 0))} u)</span>` : '—'}</td><td class="n">${c('QC') || '—'}</td><td class="n">${c('Pallets') || '—'}</td>
         <td class="n big">${Math.round(busy)}m</td><td class="n ${idleH >= 15 ? 'late' : ''}">${Math.round(idleH)}m</td></tr>`);
     }
-    const idleTot = idle.reduce((a, [x, y]) => a + (y - x), 0) / 60000, busyTot = seg.reduce((a, [x, y]) => a + (y - x), 0) / 60000;
-    return `<h4>Hour by hour <span class="id">first activity ${hm(t0)} · last ${hm(t1)} · working ${hmStr(busyTot)} · not working ${hmStr(idleTot)}</span></h4>
+    const idleTot = idle.reduce((a, [x, y]) => a + (y - x) - brkOverlap(x, y), 0) / 60000, busyTot = seg.reduce((a, [x, y]) => a + (y - x), 0) / 60000;
+    return `<h4>Hour by hour <span class="id">first activity ${hm(t0)} · last ${hm(tLast)}${t1 > tLast ? ` · now ${hm(t1)}` : ''} · working ${hmStr(busyTot)} · not working ${hmStr(idleTot)}</span></h4>
       <table><tr><th class="n">Hour</th><th class="n">Picking units</th><th class="n">Sortation units</th><th class="n">Staging totes</th><th class="n">QC totes</th><th class="n">Pallets</th><th class="n">Working</th><th class="n">Not working</th></tr>${rows.join('')}</table>
       <h4>⏸️ Times with no work at all <span class="id">${idle.length} gaps over 15 min · ${hmStr(idleTot)} total</span></h4>
-      ${idle.length ? `<div class="ph">${idle.map(([x, y]) => `<span class="gapx">${hm(x)} → ${hm(y)} <b>${hmStr((y - x) / 60000)}</b></span>`).join('')}</div>` : '<div class="ph">No gap over 15 minutes 👍</div>'}`;
+      ${idle.length ? `<div class="ph">${idle.map(([x, y, open]) => `<span class="gapx ${open ? 'open' : ''}">${hm(x)} → ${open ? 'now' : hm(y)} <b>${hmStr(((y - x) - brkOverlap(x, y)) / 60000)}</b></span>`).join('')}</div>` : '<div class="ph">No gap over 15 minutes 👍</div>'}`;
   }
   // 🕒 كل حركة بالدقيقة والثانية بالترتيب، والفاصل بين كل حركة واللي قبلها
   function minuteLog({ pk, so, op, st, qc, pl, day }) {
@@ -797,7 +801,11 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
       const gcls = g === null ? '' : g >= 15 ? 'gbad' : g >= 5 ? 'gmid' : '';
       const gapRow = g !== null && g >= 15 ? `<tr class="w-none"><td colspan="4"><b>⏸️ No activity ${hmStr(g)}</b> <span class="id">${ev[i - 1].at.slice(11, 19)} → ${e.at.slice(11, 19)}</span></td></tr>` : '';
       return `${gapRow}<tr><td class="n mono">${esc(e.at.slice(11, 19) || e.at.slice(11, 16))}</td><td>${e.icon} ${esc(e.what)}</td><td class="id">${esc(e.det)}</td><td class="n ${gcls}">${g0 === null ? '' : cov ? `<span class="id">${hmStr(g0)} · in job</span>` : g < 1 ? Math.round(g * 60) + 's' : hmStr(g)}</td></tr>`;
-    }).join('');
+    }).join('') + (() => { // سطر أخير: من آخر حركة لحد دلوقتي (لو اليوم ده النهارده)
+      const lt = ev[ev.length - 1].t, now = Date.now(); if (day !== new Date().toLocaleDateString('en-CA') || now - lt < 60000) return '';
+      const g = ((now - lt) - brkOverlap(lt, now)) / 60000;
+      return `<tr class="${g >= 15 ? 'w-none' : ''}"><td class="n mono">${new Date(now).toTimeString().slice(0, 8)}</td><td>⏱️ Now — no action since the last one</td><td class="id"></td><td class="n ${g >= 15 ? 'late' : g >= 5 ? 'mid' : ''}">${hmStr(g)}</td></tr>`;
+    })();
     return `<h4>🕒 Minute by minute <span class="id">${ev.length} actions · the last column = time since the previous action (amber 5m+, red 15m+)</span></h4>
       <div class="mlog"><table><tr><th class="n">Time</th><th>Action</th><th>Details</th><th class="n">Gap</th></tr>${rows}</table></div>`;
   }
@@ -918,6 +926,8 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   const LANG = () => LS('dash_lang') || 'en';
   // جمل كاملة الأول (الأطول قبل الأقصر)، وبعدين كلمات
   const AR_PHRASES = [
+    ['Now — no action since the last one', 'دلوقتي — مفيش أي حركة من آخر واحدة'],
+    [' · now ', ' · دلوقتي '], [' → now ', ' → دلوقتي '],
     ['Break times', 'مواعيد البريك'], ['Start a break now:', 'ابدأ بريك دلوقتي:'], ['Break on until', 'بريك لحد'], ['End break', 'خلّص البريك'], ['+ Add break', '+ ضيف بريك'], ['(selected)', '(المختارة)'], ['On break', 'في بريك'], ['☕ Break', '☕ بريك'],
     ['During a break, nobody counts as stopped, no stop alerts, and break time isn\'t counted in work time or stops. Saved on this browser.', 'وقت البريك محدش بيتحسب واقف، ومفيش تنبيهات وقفة، ووقت البريك مش بيتحسب في وقت الشغل ولا الوقفات. بيتحفظ على المتصفح ده.'],
     ['📅 Week', '📅 الأسبوع'], ['Week summary', 'ملخص الأسبوع'], ['Most steady (work time %)', 'الأثبت (نسبة وقت الشغل)'], ['Most stops (10m+)', 'أكتر وقفات (10د+)'], ['Most absent', 'أكتر غياب'], ['Days worked', 'أيام شغل'], ['Present / absent', 'حضور / غياب'], ['Work time', 'وقت الشغل'], ['Stops', 'وقفات'], ['Output', 'الإنتاج'], ['stops · longest ', 'وقفات · أطولها '], [' days', ' أيام'],
