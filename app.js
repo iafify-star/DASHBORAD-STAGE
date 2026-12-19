@@ -716,6 +716,14 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   const jobStart = (j) => j.startedAt || j.createdAt; // الوقت بيتحسب من Job Started At (لو مش موجود: Created)
 
   /* ===================== 🔁 الكروس دوك (CAIID06) ===================== */
+  function xdockTab(key, date, label) {
+    const L = (DATA.xdock || []).filter((x) => (!date || x.date === date) && inShift((x.st || x.cr).slice(11, 16), key));
+    const ppl = new Set(L.map((x) => key8(x.login))).size, sum = (f) => L.reduce((a, x) => a + f(x), 0);
+    const kp = [['Cross dock — jobs closed', fmt(L.length), `${ppl} people · ${esc(label)}`], ['Lines put away', fmt(sum((x) => x.put)), `${fmt(sum((x) => x.skip))} skipped`], ['Destination totes', fmt(sum((x) => x.totes)), `${fmt(sum((x) => x.pallets))} pallets`], ['Stores sorted to', fmt(sum((x) => x.stores)), 'sum per job']];
+    return `<div class="kpis k4">${kp.map(([k, v, d], i) => `<div class="kpi ${i === 0 ? 'dark' : ''} p-sort"><span class="kic">🔁</span><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('')}</div>
+      <div class="charts" style="grid-template-columns:1fr 1fr">${hourChart('🔁 Jobs started per hour', 'jobs', hourly(L.map((x) => ({ hm: (x.st || x.cr).slice(11, 16), v: 1 }))))}${hourChart('🔁 Lines per hour', 'lines', hourly(L.map((x) => ({ hm: (x.st || x.cr).slice(11, 16), v: x.put }))))}</div>
+      ${crossDockCard(key, date)}`;
+  }
   function crossDockCard(key, date) {
     const L = (DATA.xdock || []).filter((x) => (!date || x.date === date) && inShift((x.st || x.cr).slice(11, 16), key)).sort((a, b) => (b.st || b.cr).localeCompare(a.st || a.cr));
     if (!(DATA.xdock || []).length) return '<div class="card" style="margin-top:14px"><h2>🔁 Cross dock (CAIID06) <span>no data yet — press Refresh in Minutes (it reads DC Universe; Tampermonkey asks to allow grocery-tools.noon.team — choose Always allow)</span></h2></div>';
@@ -945,6 +953,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   const LANG = () => LS('dash_lang') || 'en';
   // جمل كاملة الأول (الأطول قبل الأقصر)، وبعدين كلمات
   const AR_PHRASES = [
+    ['🔁 Cross dock', '🔁 الكروس دوك'], ['Cross dock — jobs closed', 'الكروس دوك — جوبات اتقفلت'], ['Destination totes', 'توتس اتملت'], ['Stores sorted to', 'فروع اتسرت لها'], ['sum per job', 'مجموع كل جوبة'], ['Jobs started per hour', 'جوبات بدأت في الساعة'], ['Lines per hour', 'سطور في الساعة'],
     ['Cross dock (CAIID06)', 'الكروس دوك (CAIID06)'], ['Cross dock', 'كروس دوك'], ['Lines put away', 'سطور اتحطت'], ['First → last start', 'أول ← آخر بداية'], ['No closed cross-dock jobs in this period', 'مفيش جوبات كروس دوك مقفولة في الفترة دي'], ['closed jobs', 'جوبات مقفولة'],
     ['Now — no action since the last one', 'دلوقتي — مفيش أي حركة من آخر واحدة'],
     [' · now ', ' · دلوقتي '], [' → now ', ' → دلوقتي '],
@@ -1665,14 +1674,15 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
         </div></header>
       <main>
         ${alertsBar(ALR)}
-        <div class="nav">${[['people', '👥 People'], ['assign', '🗂️ Assignment'], ['week', '📅 Week'], ['sum', '📊 Summary'], ['pick', '🛒 Picking'], ['sort', '🏆 Sortation'], ['stage', '📦 Staging'], ['qc', '🔍 QC'], ['merge', '🔀 Merges'], ['release', '📤 Release'], ['disp', '🚚 Dispatch']].map(([k, l]) => `<button class="tab ${tabNow === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
+        <div class="nav">${[['people', '👥 People'], ['assign', '🗂️ Assignment'], ['week', '📅 Week'], ['sum', '📊 Summary'], ['pick', '🛒 Picking'], ['sort', '🏆 Sortation'], ['xdock', '🔁 Cross dock'], ['stage', '📦 Staging'], ['qc', '🔍 QC'], ['merge', '🔀 Merges'], ['release', '📤 Release'], ['disp', '🚚 Dispatch']].map(([k, l]) => `<button class="tab ${tabNow === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
         ${KSHOW.length ? `<div class="kpis k${KSHOW.length}">${KSHOW.map((i) => KP[i]).join('')}</div>` : ''}
         ${tabNow === 'sum' ? charts : ''}
+        ${tabNow === 'xdock' ? xdockTab(key, selDate, shiftLabel(key)) : ''}
         ${tabNow === 'release' ? releaseTab({ label: shiftLabel(key), key, date: selDate }) : ''}
         ${tabNow === 'merge' ? mergeTab({ label: shiftLabel(key), key, date: selDate }) : ''}
         ${tabNow === 'assign' ? assignTab({ stT, sf, qcT, label: shiftLabel(key), key, date: selDate, idleMin: acfg().idle }) : ''}
         ${tabNow === 'people' ? peopleTab({ stT, sf, qcT, label: shiftLabel(key), key, date: selDate, idleMin: acfg().idle })
-          : tabNow === 'sort' ? openJobsCard() + crossDockCard(key, selDate) + `<div class="card" style="margin-top:14px"><h2>🏆 Sortation productivity <span>${sf ? esc(sf.date || '') + ' · ' + esc(sf.shiftLabel) : ''}</span></h2>
+          : tabNow === 'sort' ? openJobsCard() + `<div class="card" style="margin-top:14px"><h2>🏆 Sortation productivity <span>${sf ? esc(sf.date || '') + ' · ' + esc(sf.shiftLabel) : ''}</span></h2>
             <table><tr><th class="n">#</th><th>Sorter</th><th class="n">Jobs</th><th class="n">Totes</th><th class="n">Units</th><th></th></tr>${sRows}</table></div>` + jobsDone(sf)
           : tabNow === 'stage' ? stageTab({ stT, gRows, key, label: shiftLabel(key) })
           : tabNow === 'qc' ? `<div class="card"><h2>🔍 QC productivity <span>${esc(shiftLabel(key))}${DATA.qcInfo ? ' · ' + (DATA.qcInfo.pct ? esc(DATA.qcInfo.pct) + ' complete' : '') : ''}</span></h2>
