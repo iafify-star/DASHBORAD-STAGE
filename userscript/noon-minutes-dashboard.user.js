@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      5.5
+// @version      5.6
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @match        https://dashborad-stage.iafify.workers.dev/*
@@ -1118,7 +1118,7 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const mg = GM_getValue('lastMerges', null);
     const merges = mg ? { at: mg.at, src: mg.src, rows: mg.rows.map((r) => { const n = nameFor(r[3]); return [...r, n.name, n.id]; }) } : null;
     const cd = GM_getValue('lastCrossDock', null);
-    const crossDock = cd ? { date: cd.date, at: cd.at, rows: cd.rows.map((r) => { const n = nameFor(r[2]); return [...r, n.name, n.id]; }) } : null;
+    const crossDock = cd ? { date: cd.date, at: cd.at, rows: cd.rows.map((r) => { const n = nameFor(r[2]); return [...r, n.name, n.id]; }), open: (cd.open || []).map((r) => { const n = r[2] ? nameFor(r[2]) : { name: '', id: '' }; return [...r, n.name, n.id]; }) } : null;
     return { sort, sortOpen, stage: st, stageTotes, summary, dispatch: dp, qc: qcOut, roster: GM_getValue('lastRoster', null), releases, pick, merges, crossDock };
   }
   /* ===================== الحضور (مين حاضر النهارده) — من شيت Attendance – CAIID01 Warehouse ===================== */
@@ -1173,23 +1173,29 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
 
   /* ===================== الكروس دوك — جوبات سورتيشن CAIID06 المقفولة (DC Universe / grocery-tools) ===================== */
   // الأوقات جاية UTC — بنحوّلها لتوقيت مصر. بنسحب من امبارح لبكرة علشان وردية النايت (بتبدأ 23:00 UTC اليوم اللي قبله)
-  function fetchCrossDock(date) {
-    const d = new Date(date + 'T12:00:00Z'), f = new Date(d - 864e5).toISOString().slice(0, 10), t = new Date(+d + 2 * 864e5).toISOString().slice(0, 10);
-    const url = `https://grocery-tools.noon.team/_svc/ipks-team/report/transfers/sortation_reports/cross_doc_jobs_summery?source_warehouse=CAIID06&status=closed&limit=5000&created_at_from=${f}&created_at_to=${t}`;
+  function cdGet(params) {
+    const url = 'https://grocery-tools.noon.team/_svc/ipks-team/report/transfers/sortation_reports/cross_doc_jobs_summery?' + new URLSearchParams({ source_warehouse: 'CAIID06', limit: '5000', ...params });
     return new Promise((res, rej) => GM_xmlhttpRequest({
       method: 'GET', url, timeout: 60000,
-      onload: (r) => {
-        let j; try { j = JSON.parse(r.responseText); } catch (e) { return rej(new Error('crossdock: مش JSON (محتاج تسجّل دخول grocery-tools؟) HTTP ' + r.status)); }
-        const rows = ((j.data && j.data.rows) || []).map((x) => {
-          const cr = utcToCairo(String(x.job_created_at || '').replace('T', ' ')), stt = utcToCairo(String(x.job_started_at || '').replace('T', ' '));
-          const dts = String(x.destination_containers || '').split(',').filter(Boolean), dps = String(x.destination_pallets || '').split(',').filter(Boolean);
-          return [cr.slice(0, 10), x.jobNr || '', String(x.username || '').split('@')[0], cr, stt, +x.total_lines || 0, +x.put_away_lines || 0, +x.skipped_lines || 0, dts.length, dps.length, +x.stores_sorted_against || 0, x.container_barcode || '', x.asn || '', dts.join(' ')];
-        }).filter((r) => r[0] === date);
-        GM_setValue('lastCrossDock', { date, at: new Date().toLocaleString('en-GB'), rows });
-        res(rows.length);
-      },
+      onload: (r) => { let j; try { j = JSON.parse(r.responseText); } catch (e) { return rej(new Error('crossdock: مش JSON (محتاج تسجّل دخول grocery-tools؟) HTTP ' + r.status)); } res((j.data && j.data.rows) || []); },
       onerror: () => rej(new Error('crossdock: مفيش اتصال')), ontimeout: () => rej(new Error('crossdock: وقت')),
     }));
+  }
+  async function fetchCrossDock(date) {
+    const d = new Date(date + 'T12:00:00Z'), day = (n) => new Date(+d + n * 864e5).toISOString().slice(0, 10);
+    const cv = (v) => (v ? utcToCairo(String(v).replace('T', ' ')) : '');
+    // المقفول: من امبارح لبكرة (وردية النايت بتبدأ 23:00 UTC) — وبعدين نسيب يوم التاريخ المختار بس
+    const closed = (await cdGet({ status: 'closed', created_at_from: day(-1), created_at_to: day(2) })).map((x) => {
+      const cr = cv(x.job_created_at), stt = cv(x.job_started_at);
+      const dts = String(x.destination_containers || '').split(',').filter(Boolean), dps = String(x.destination_pallets || '').split(',').filter(Boolean);
+      return [cr.slice(0, 10), x.jobNr || '', String(x.username || '').split('@')[0], cr, stt, +x.total_lines || 0, +x.put_away_lines || 0, +x.skipped_lines || 0, dts.length, dps.length, +x.stores_sorted_against || 0, x.container_barcode || '', x.asn || '', dts.join(' ')];
+    }).filter((r) => r[0] === date);
+    // البندينج والشغال دلوقتي: آخر 7 أيام (عشان الجوبات اللي متعلقة من بدري تبان)
+    const open = [];
+    for (const status of ['in_progress', 'pending']) for (const x of await cdGet({ status, created_at_from: day(-7), created_at_to: day(2) }))
+      open.push([x.jobNr || '', status, String(x.username || '').split('@')[0], cv(x.job_created_at), cv(x.job_started_at), +x.total_lines || 0, +x.not_put_away_lines || 0, +x.put_away_lines || 0, +x.skipped_lines || 0, x.container_barcode || '', x.asn || '', x.pbarcodes_in_job || '', +x.stores_sorted_against || 0]);
+    GM_setValue('lastCrossDock', { date, at: new Date().toLocaleString('en-GB'), rows: closed, open });
+    return closed.length + open.length;
   }
 
   async function pushData() {

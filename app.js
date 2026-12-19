@@ -650,7 +650,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     if (!id) return silent ? null : showLogin();
     if (!silent) $('app').innerHTML = '<div class="loading">Loading data from the sheet...</div>';
     try {
-      const [sum, jobs, totes, disp, qc, sopen, roster, rels, picks, mrg, xd] = await Promise.all([tab(id, 'Summary'), tab(id, 'Sort_Jobs'), tab(id, 'Staging_Totes'), tab(id, 'Dispatch_Pallets').catch(() => []), tab(id, 'QC_Totes').catch(() => []), tab(id, 'Sort_Open').catch(() => []), tab(id, 'Roster').catch(() => []), tab(id, 'Pallet_Releases').catch(() => []), tab(id, 'Picking_Jobs').catch(() => []), tab(id, 'Merges').catch(() => []), tab(id, 'CrossDock').catch(() => [])]);
+      const [sum, jobs, totes, disp, qc, sopen, roster, rels, picks, mrg, xd, xo] = await Promise.all([tab(id, 'Summary'), tab(id, 'Sort_Jobs'), tab(id, 'Staging_Totes'), tab(id, 'Dispatch_Pallets').catch(() => []), tab(id, 'QC_Totes').catch(() => []), tab(id, 'Sort_Open').catch(() => []), tab(id, 'Roster').catch(() => []), tab(id, 'Pallet_Releases').catch(() => []), tab(id, 'Picking_Jobs').catch(() => []), tab(id, 'Merges').catch(() => []), tab(id, 'CrossDock').catch(() => []), tab(id, 'CrossDock_Open').catch(() => [])]);
       const S = Object.fromEntries(sum.map((r) => [r.Key, r.Value]));
       // التحديث التلقائي: لو الشيت ما اتغيرش، أو انت بتكتب في البحث، ما نعيدش رسم الصفحة
       if (silent && DATA && S.updatedAt === DATA.updatedAt) return;
@@ -676,6 +676,8 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
         releases: rels.filter((r) => /^FPIC|^\w{6,}$/.test(r['Pallet ID'] || '') && r.Login).map((r) => ({ pallet: r['Pallet ID'], login: r.Login, name: r.Name, pid: r['Staff ID'], at: normAt(r['Released At']), ds: r['DS Code'], branch: r.Branch, qty: num(r.Qty), totes: num(r.Totes) })),
         merges: mrg.filter((r) => r.Login && r['Merged At']).map((r) => ({ type: r.Type, wh: r.Warehouse, at: normAt(r['Merged At']), login: r.Login, st: r['Source Tote'], ss: r['Source Status'], dt: r['Dest Tote'], ds: r['Dest Status'], pb: r.Barcode, q: num(r.Qty) })),
         mergeRun: (mrg[0] || {})['PACE Run'] || '',
+        xopen: xo.filter((r) => r.Job && r.Status && r.Created).map((r) => ({ id: r.Job, status: r.Status, login: r.Login, cr: normAt(r.Created), st: normAt(r.Started || ''), lines: num(r.Lines), left: num(r['Not Put Away']), put: num(r['Put Away']), skip: num(r.Skipped), cont: r.Container, asn: r.ASN, pb: r.Barcode, stores: num(r.Stores) })),
+        xopenAt: (xo[0] || {})['Read At'] || '',
         xdock: xd.filter((r) => r.Job && r.Created).map((r) => ({ date: r.Date, id: r.Job, login: r.Login, cr: normAt(r.Created), st: normAt(r.Started || ''), lines: num(r.Lines), put: num(r['Put Away']), skip: num(r.Skipped), totes: num(r['Dest Totes']), pallets: num(r['Dest Pallets']), stores: num(r.Stores), cont: r.Container, dt: String(r['Dest Tote IDs'] || '').split(/\s+/).filter(Boolean) })),
         pick: picks.filter((r) => /^PJ/.test(r['Picking Job'] || '') && r.Login).map((r) => ({ job: r['Picking Job'], login: r.Login, name: r.Name, pid: r['Staff ID'], type: r.Type, zone: r.Zone, status: r.Status || '', qty: num(r.Qty), cr: normAt(r['Created At']), cl: normAt(r['Closed At']) })),
         qcInfo: S.qcAt ? { at: S.qcAt, sys: S.qcSystematicQty, pct: S.qcCompletePct, date: S.qcDate } : null,
@@ -722,7 +724,22 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     const kp = [['Cross dock — jobs closed', fmt(L.length), `${ppl} people · ${esc(label)}`], ['Lines put away', fmt(sum((x) => x.put)), `${fmt(sum((x) => x.skip))} skipped`], ['Destination totes', fmt(sum((x) => x.totes)), `${fmt(sum((x) => x.pallets))} pallets`], ['Stores sorted to', fmt(sum((x) => x.stores)), 'sum per job']];
     return `<div class="kpis k4">${kp.map(([k, v, d], i) => `<div class="kpi ${i === 0 ? 'dark' : ''} p-sort"><span class="kic">🔁</span><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('')}</div>
       <div class="charts" style="grid-template-columns:1fr 1fr">${hourChart('🔁 Jobs started per hour', 'jobs', hourly(L.map((x) => ({ hm: (x.st || x.cr).slice(11, 16), v: 1 }))))}${hourChart('🔁 Lines per hour', 'lines', hourly(L.map((x) => ({ hm: (x.st || x.cr).slice(11, 16), v: x.put }))))}</div>
+      ${xopenCard()}
       ${crossDockCard(key, date)}`;
+  }
+  function xopenCard() {
+    const O = DATA.xopen || []; if (!O.length && !(DATA.xdock || []).length) return '';
+    const now = Date.now(), IP = O.filter((x) => x.status === 'in_progress').sort((a, b) => (a.st || a.cr).localeCompare(b.st || b.cr)), PD = O.filter((x) => x.status === 'pending').sort((a, b) => a.cr.localeCompare(b.cr));
+    const sum = (L, f) => L.reduce((a, x) => a + f(x), 0), age = (t) => elapsedStr(now - tsMs(t));
+    return `<div class="card" style="margin-top:14px"><h2>🔁 Cross dock — open now <span>${IP.length} in progress · ${PD.length} pending · ${fmt(sum(O, (x) => x.left))} lines not put away · as of ${esc(DATA.xopenAt || '')}</span></h2>
+      <div class="kpis k4" style="margin:10px 0">${[['In progress', IP.length, `${fmt(sum(IP, (x) => x.left))} lines left of ${fmt(sum(IP, (x) => x.lines))}`], ['Pending', PD.length, `${fmt(sum(PD, (x) => x.lines))} lines waiting`], ['Lines not put away', fmt(sum(O, (x) => x.left)), 'in progress + pending'], ['Oldest pending', PD[0] ? age(PD[0].cr) : '—', PD[0] ? 'since ' + PD[0].cr.slice(5, 16) : '']].map(([k, v, d]) => `<div class="kpi p-sort"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('')}</div>
+      <h3 style="margin:10px 0 6px">In progress</h3>
+      <table><tr><th>Job</th><th>Sorter</th><th>Created</th><th>Started</th><th>Open for</th><th class="n">Put away / lines</th><th class="n">Left</th><th style="width:18%">Progress</th></tr>
+      ${IP.map((x) => { const pc = x.lines ? Math.round(x.put / x.lines * 100) : 0, om = (now - tsMs(x.st || x.cr)) / 60000; return `<tr class="prow" data-q="${esc(nameFor(x.login).id)}"><td class="mono">${esc(x.id)}<div class="id">${esc(x.cont)}</div></td><td><b>${esc(nameFor(x.login).name)}</b><div class="id">${esc(x.login)}</div></td><td>${x.cr.slice(11, 16)}</td><td>${(x.st || '').slice(11, 16)}</td><td class="${om > 60 ? 'late' : ''}"><b>${age(x.st || x.cr)}</b></td><td class="n">${fmt(x.put)} / ${fmt(x.lines)}</td><td class="n big">${fmt(x.left)}</td><td><div class="bar"><i style="width:${pc}%"></i></div><div class="id">${pc}%</div></td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">No cross-dock job in progress</td></tr>'}</table>
+      <h3 style="margin:14px 0 6px">Pending (not started)</h3>
+      <table><tr><th>Job</th><th>Container</th><th>ASN</th><th>Barcode</th><th>Created</th><th>Waiting</th><th class="n">Lines</th></tr>
+      ${PD.map((x) => `<tr><td class="mono">${esc(x.id)}</td><td class="mono">${esc(x.cont)}</td><td class="mono">${esc(x.asn)}</td><td class="mono">${esc(x.pb)}</td><td>${x.cr.slice(5, 16)}</td><td class="${now - tsMs(x.cr) > 2 * 3600000 ? 'late' : ''}"><b>${age(x.cr)}</b></td><td class="n big">${fmt(x.lines)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No pending cross-dock jobs</td></tr>'}</table>
+      <p class="note">Pending and in-progress cross-dock jobs (CAIID06) created in the last 7 days. "Lines" = SKU lines to put away (the report has no unit quantity). Updates with every Refresh in Minutes.</p></div>`;
   }
   function crossDockCard(key, date) {
     const L = (DATA.xdock || []).filter((x) => (!date || x.date === date) && inShift((x.st || x.cr).slice(11, 16), key)).sort((a, b) => (b.st || b.cr).localeCompare(a.st || a.cr));
@@ -953,6 +970,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   const LANG = () => LS('dash_lang') || 'en';
   // جمل كاملة الأول (الأطول قبل الأقصر)، وبعدين كلمات
   const AR_PHRASES = [
+    ['Cross dock — open now', 'الكروس دوك — المفتوح دلوقتي'], ['Lines not put away', 'سطور لسه ما اتحطتش'], ['lines not put away', 'سطر لسه ما اتحطش'], ['Oldest pending', 'أقدم بندينج'], ['Pending (not started)', 'بندينج (لسه ما بدأش)'], ['Put away / lines', 'اتحط / السطور'], ['No cross-dock job in progress', 'مفيش جوبة كروس دوك شغالة'], ['No pending cross-dock jobs', 'مفيش جوبات كروس دوك بندينج'], ['lines waiting', 'سطر مستني'], ['lines left of', 'سطر فاضل من'], ['in progress + pending', 'شغال + بندينج'], ['Waiting', 'مستني بقاله'],
     ['🔁 Cross dock', '🔁 الكروس دوك'], ['Cross dock — jobs closed', 'الكروس دوك — جوبات اتقفلت'], ['Destination totes', 'توتس اتملت'], ['Stores sorted to', 'فروع اتسرت لها'], ['sum per job', 'مجموع كل جوبة'], ['Jobs started per hour', 'جوبات بدأت في الساعة'], ['Lines per hour', 'سطور في الساعة'],
     ['Cross dock (CAIID06)', 'الكروس دوك (CAIID06)'], ['Cross dock', 'كروس دوك'], ['Lines put away', 'سطور اتحطت'], ['First → last start', 'أول ← آخر بداية'], ['No closed cross-dock jobs in this period', 'مفيش جوبات كروس دوك مقفولة في الفترة دي'], ['closed jobs', 'جوبات مقفولة'],
     ['Now — no action since the last one', 'دلوقتي — مفيش أي حركة من آخر واحدة'],
@@ -1177,6 +1195,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     if (ctx.sf) for (const j of ctx.sf.jobs) add(j.login, 'Sortation', tsMs(`${ctx.sf.dateIso || ctx.sf.date} ${j.done || j.created}`), j.units, 'units');
     for (const t of ctx.qcT) add(t.login, 'QC', tsMs(t.at), 1, 'totes');
     for (const p of (DATA.releases || []).filter((p) => (!ctx.date || p.at.slice(0, 10) === ctx.date) && inShift(p.at.slice(11, 16), ctx.key))) add(p.login, 'Pallets', tsMs(p.at), 1, 'released');
+    if (!ctx.date || ctx.date === new Date().toLocaleDateString('en-CA')) for (const x of (DATA.xopen || []).filter((x) => x.status === 'in_progress' && x.login)) add(x.login, 'Cross dock', Math.max(tsMs(x.st || x.cr), tsMs(DATA.updatedAt) || 0), 0, 'lines'); // جوبة كروس دوك شغالة = شغال دلوقتي
     for (const x of (DATA.xdock || []).filter((x) => (!ctx.date || x.date === ctx.date) && inShift((x.st || x.cr).slice(11, 16), ctx.key))) add(x.login, 'Cross dock', tsMs(x.st || x.cr), x.put, 'lines');
     for (const m of (DATA.merges || []).filter((m) => (!ctx.date || m.at.slice(0, 10) === ctx.date) && inShift(m.at.slice(11, 16), ctx.key))) add(m.login, 'Merge', tsMs(m.at), 1, 'lines');
     const pickOpen = {};

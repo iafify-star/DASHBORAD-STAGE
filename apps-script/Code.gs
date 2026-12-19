@@ -17,7 +17,7 @@
  */
 
 // بيمسح صفوف التاريخ ده ويكتب الجديدة — كله في كتابة واحدة (أسرع بكتير من مسح صف صف)
-const CODE_VERSION = '4.6'; // رقم نسخة الكود — بيظهر لما تفتح لينك الـ Web app
+const CODE_VERSION = '4.7'; // رقم نسخة الكود — بيظهر لما تفتح لينك الـ Web app
 
 function replaceDay(sh, date, rows) {
   const last = sh.getLastRow(), ncol = Math.max(sh.getLastColumn(), rows[0].length);
@@ -148,6 +148,15 @@ function doPost(e) {
       sh.getRange(1, 1, 1, H.length).setValues([H]);
       const rows = d.crossDock.rows.map((r) => r.slice(0, H.length));
       if (rows.length) replaceDay(sh, d.crossDock.date, rows);
+    }
+    // ---------- CrossDock_Open (البندينج + الشغال دلوقتي — بيتكتب من جديد كل مرة) ----------
+    if (d.crossDock && d.crossDock.open) {
+      const H = ['Job', 'Status', 'Login', 'Created', 'Started', 'Lines', 'Not Put Away', 'Put Away', 'Skipped', 'Container', 'ASN', 'Barcode', 'Stores', 'Name', 'Staff ID', 'Read At'];
+      const sh = ss.getSheetByName('CrossDock_Open') || ss.insertSheet('CrossDock_Open');
+      sh.clearContents();
+      sh.getRange(1, 1, 1, H.length).setValues([H]);
+      const rows = d.crossDock.open.map((r) => r.slice(0, 15).concat([d.crossDock.at || now]).map((x) => String(x == null ? '' : x)));
+      if (rows.length) sh.getRange(2, 1, rows.length, H.length).setNumberFormat('@').setValues(rows);
     }
 
     // ---------- Merges (Partial + Full merges من PACE — آخر يومين، بيتكتب من جديد كل مرة) ----------
