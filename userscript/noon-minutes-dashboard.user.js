@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      5.4
+// @version      5.5
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @match        https://dashborad-stage.iafify.workers.dev/*
@@ -18,6 +18,7 @@
 // @connect      script.google.com
 // @connect      script.googleusercontent.com
 // @connect      minutes-aistudio.noon.team
+// @connect      grocery-tools.noon.team
 // @updateURL    https://raw.githubusercontent.com/iafify-star/DASHBORAD-STAGE/main/userscript/noon-minutes-dashboard.user.js
 // @downloadURL  https://raw.githubusercontent.com/iafify-star/DASHBORAD-STAGE/main/userscript/noon-minutes-dashboard.user.js
 // ==/UserScript==
@@ -124,7 +125,7 @@
     <div class="hd"><img src="${LOGO}"><div><b>CAIID01</b><small id="nm-last">آخر تحديث: ${esc(GM_getValue('lastRefresh', '—'))}</small></div><button class="x" id="nm-min" title="صغّر">—</button></div>
     <div id="nm-body">
       <div id="nm-btns" style="display:flex;flex-direction:column;gap:6px"></div>
-      <div class="steps" id="nm-steps"><span>سورت</span><span>استيدج</span><span>ديسباتش</span><span>QC</span><span>بيك</span><span>ميرج</span></div>
+      <div class="steps" id="nm-steps"><span>سورت</span><span>استيدج</span><span>ديسباتش</span><span>QC</span><span>بيك</span><span>ميرج</span><span>كروس</span></div>
       <div id="nm-status" class="st"></div>
       <div class="auto">⏱️ تلقائي<div class="seg" id="nm-seg"></div></div>
       <div class="nx" id="nm-auto"></div>
@@ -916,12 +917,12 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const N = (n) => Number(n || 0).toLocaleString('en-US');
     const human = new Date(date + 'T12:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
     const errs = [];
-    const AR_STEP = { Sortation: 'السورتيشن', Staging: 'الاستيدج', Dispatch: 'الديسباتش', QC: 'الـ QC', Picking: 'البيكينج', Merges: 'الميرج' };
+    const AR_STEP = { Sortation: 'السورتيشن', Staging: 'الاستيدج', Dispatch: 'الديسباتش', QC: 'الـ QC', Picking: 'البيكينج', Merges: 'الميرج', CrossDock: 'الكروس دوك' };
     const mainBtn = panel.querySelector('#nm-btns button.main');
     if (mainBtn) { mainBtn.disabled = true; mainBtn.textContent = '⏳ بيحدّث...'; }
     panel.classList.add('busy');
     const badSteps = [];
-    const step = (i, name) => { setSteps(i, badSteps); status(`بيقرا ${AR_STEP[name] || name}... (${i}/6)`); GM_setValue('pushStage', `${i}/6 ${name}|` + Date.now()); };
+    const step = (i, name) => { setSteps(i, badSteps); status(`بيقرا ${AR_STEP[name] || name}... (${i}/7)`); GM_setValue('pushStage', `${i}/7 ${name}|` + Date.now()); };
     try {
       step(1, 'Sortation');
       try {
@@ -951,10 +952,12 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
       try { await fetchPicking(date); } catch (e) { console.warn(e); errs.push('البيكينج'); badSteps.push(5); }
       step(6, 'Merges');
       try { await fetchMerges(); } catch (e) { console.warn(e); errs.push('الميرج'); badSteps.push(6); }
+      step(7, 'CrossDock');
+      try { await fetchCrossDock(date); } catch (e) { console.warn(e); errs.push('الكروس دوك'); badSteps.push(7); }
       GM_setValue('lastRefresh', now());
       if (GM_getValue('syncUrl', '')) { status('☁️ بيرفع للموقع...'); const ok = await pushData(); if (!ok) errs.push('الرفع للموقع'); }
       const t = new Date().toTimeString().slice(0, 5);
-      setSteps(7, badSteps);
+      setSteps(8, badSteps);
       status(errs.length ? `⚠ اتحدّث ${t} — ما اتقراش: ${errs.join('، ')}` : `✔ اتحدّث ${t}${auto ? ' (تلقائي)' : ''}`);
       const la = panel.querySelector('#nm-last'); if (la) la.textContent = `آخر تحديث: ${t}`;
     } finally {
@@ -1114,7 +1117,9 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
     const pick = pk ? { at: pk.at, date: pk.date, rows: pk.rows.map(([job, login, type, zone, stt, qty, cr, cl]) => { const n = nameFor(login); return [job, login, n.name, n.id, type, zone, stt, qty, cr, cl]; }) } : null;
     const mg = GM_getValue('lastMerges', null);
     const merges = mg ? { at: mg.at, src: mg.src, rows: mg.rows.map((r) => { const n = nameFor(r[3]); return [...r, n.name, n.id]; }) } : null;
-    return { sort, sortOpen, stage: st, stageTotes, summary, dispatch: dp, qc: qcOut, roster: GM_getValue('lastRoster', null), releases, pick, merges };
+    const cd = GM_getValue('lastCrossDock', null);
+    const crossDock = cd ? { date: cd.date, at: cd.at, rows: cd.rows.map((r) => { const n = nameFor(r[2]); return [...r, n.name, n.id]; }) } : null;
+    return { sort, sortOpen, stage: st, stageTotes, summary, dispatch: dp, qc: qcOut, roster: GM_getValue('lastRoster', null), releases, pick, merges, crossDock };
   }
   /* ===================== الحضور (مين حاضر النهارده) — من شيت Attendance – CAIID01 Warehouse ===================== */
   function gvizRaw(sheet, tab, range, tq) {
@@ -1163,6 +1168,27 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
         res(rows.length);
       },
       onerror: () => rej(new Error('merges: مفيش اتصال')), ontimeout: () => rej(new Error('merges: وقت')),
+    }));
+  }
+
+  /* ===================== الكروس دوك — جوبات سورتيشن CAIID06 المقفولة (DC Universe / grocery-tools) ===================== */
+  // الأوقات جاية UTC — بنحوّلها لتوقيت مصر. بنسحب من امبارح لبكرة علشان وردية النايت (بتبدأ 23:00 UTC اليوم اللي قبله)
+  function fetchCrossDock(date) {
+    const d = new Date(date + 'T12:00:00Z'), f = new Date(d - 864e5).toISOString().slice(0, 10), t = new Date(+d + 2 * 864e5).toISOString().slice(0, 10);
+    const url = `https://grocery-tools.noon.team/_svc/ipks-team/report/transfers/sortation_reports/cross_doc_jobs_summery?source_warehouse=CAIID06&status=closed&limit=5000&created_at_from=${f}&created_at_to=${t}`;
+    return new Promise((res, rej) => GM_xmlhttpRequest({
+      method: 'GET', url, timeout: 60000,
+      onload: (r) => {
+        let j; try { j = JSON.parse(r.responseText); } catch (e) { return rej(new Error('crossdock: مش JSON (محتاج تسجّل دخول grocery-tools؟) HTTP ' + r.status)); }
+        const rows = ((j.data && j.data.rows) || []).map((x) => {
+          const cr = utcToCairo(String(x.job_created_at || '').replace('T', ' ')), stt = utcToCairo(String(x.job_started_at || '').replace('T', ' '));
+          const dts = String(x.destination_containers || '').split(',').filter(Boolean), dps = String(x.destination_pallets || '').split(',').filter(Boolean);
+          return [cr.slice(0, 10), x.jobNr || '', String(x.username || '').split('@')[0], cr, stt, +x.total_lines || 0, +x.put_away_lines || 0, +x.skipped_lines || 0, dts.length, dps.length, +x.stores_sorted_against || 0, x.container_barcode || '', x.asn || '', dts.join(' ')];
+        }).filter((r) => r[0] === date);
+        GM_setValue('lastCrossDock', { date, at: new Date().toLocaleString('en-GB'), rows });
+        res(rows.length);
+      },
+      onerror: () => rej(new Error('crossdock: مفيش اتصال')), ontimeout: () => rej(new Error('crossdock: وقت')),
     }));
   }
 

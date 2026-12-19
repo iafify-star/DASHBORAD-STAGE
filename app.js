@@ -650,7 +650,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     if (!id) return silent ? null : showLogin();
     if (!silent) $('app').innerHTML = '<div class="loading">Loading data from the sheet...</div>';
     try {
-      const [sum, jobs, totes, disp, qc, sopen, roster, rels, picks, mrg] = await Promise.all([tab(id, 'Summary'), tab(id, 'Sort_Jobs'), tab(id, 'Staging_Totes'), tab(id, 'Dispatch_Pallets').catch(() => []), tab(id, 'QC_Totes').catch(() => []), tab(id, 'Sort_Open').catch(() => []), tab(id, 'Roster').catch(() => []), tab(id, 'Pallet_Releases').catch(() => []), tab(id, 'Picking_Jobs').catch(() => []), tab(id, 'Merges').catch(() => [])]);
+      const [sum, jobs, totes, disp, qc, sopen, roster, rels, picks, mrg, xd] = await Promise.all([tab(id, 'Summary'), tab(id, 'Sort_Jobs'), tab(id, 'Staging_Totes'), tab(id, 'Dispatch_Pallets').catch(() => []), tab(id, 'QC_Totes').catch(() => []), tab(id, 'Sort_Open').catch(() => []), tab(id, 'Roster').catch(() => []), tab(id, 'Pallet_Releases').catch(() => []), tab(id, 'Picking_Jobs').catch(() => []), tab(id, 'Merges').catch(() => []), tab(id, 'CrossDock').catch(() => [])]);
       const S = Object.fromEntries(sum.map((r) => [r.Key, r.Value]));
       // التحديث التلقائي: لو الشيت ما اتغيرش، أو انت بتكتب في البحث، ما نعيدش رسم الصفحة
       if (silent && DATA && S.updatedAt === DATA.updatedAt) return;
@@ -676,6 +676,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
         releases: rels.filter((r) => /^FPIC|^\w{6,}$/.test(r['Pallet ID'] || '') && r.Login).map((r) => ({ pallet: r['Pallet ID'], login: r.Login, name: r.Name, pid: r['Staff ID'], at: normAt(r['Released At']), ds: r['DS Code'], branch: r.Branch, qty: num(r.Qty), totes: num(r.Totes) })),
         merges: mrg.filter((r) => r.Login && r['Merged At']).map((r) => ({ type: r.Type, wh: r.Warehouse, at: normAt(r['Merged At']), login: r.Login, st: r['Source Tote'], ss: r['Source Status'], dt: r['Dest Tote'], ds: r['Dest Status'], pb: r.Barcode, q: num(r.Qty) })),
         mergeRun: (mrg[0] || {})['PACE Run'] || '',
+        xdock: xd.filter((r) => r.Job && r.Created).map((r) => ({ date: r.Date, id: r.Job, login: r.Login, cr: normAt(r.Created), st: normAt(r.Started || ''), lines: num(r.Lines), put: num(r['Put Away']), skip: num(r.Skipped), totes: num(r['Dest Totes']), pallets: num(r['Dest Pallets']), stores: num(r.Stores), cont: r.Container, dt: String(r['Dest Tote IDs'] || '').split(/\s+/).filter(Boolean) })),
         pick: picks.filter((r) => /^PJ/.test(r['Picking Job'] || '') && r.Login).map((r) => ({ job: r['Picking Job'], login: r.Login, name: r.Name, pid: r['Staff ID'], type: r.Type, zone: r.Zone, status: r.Status || '', qty: num(r.Qty), cr: normAt(r['Created At']), cl: normAt(r['Closed At']) })),
         qcInfo: S.qcAt ? { at: S.qcAt, sys: S.qcSystematicQty, pct: S.qcCompletePct, date: S.qcDate } : null,
         rem: S.sortPendingQty !== undefined && S.sortPendingQty !== '' ? { pend: num(S.sortPendingQty), prog: num(S.sortInProgQty), qty: num(S.sortPendingQty) + num(S.sortInProgQty), at: S.sortCardsAt } : null,
@@ -713,6 +714,24 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   function tickOpen() { document.querySelectorAll('[data-open]').forEach((e) => { const t = +e.dataset.open, ms = Date.now() - t; e.textContent = elapsedStr(ms); e.classList.toggle('late', ms > 60 * 60000); }); }
   setInterval(tickOpen, 30000);
   const jobStart = (j) => j.startedAt || j.createdAt; // الوقت بيتحسب من Job Started At (لو مش موجود: Created)
+
+  /* ===================== 🔁 الكروس دوك (CAIID06) ===================== */
+  function crossDockCard(key, date) {
+    const L = (DATA.xdock || []).filter((x) => (!date || x.date === date) && inShift((x.st || x.cr).slice(11, 16), key)).sort((a, b) => (b.st || b.cr).localeCompare(a.st || a.cr));
+    if (!(DATA.xdock || []).length) return '<div class="card" style="margin-top:14px"><h2>🔁 Cross dock (CAIID06) <span>no data yet — press Refresh in Minutes (it reads DC Universe; Tampermonkey asks to allow grocery-tools.noon.team — choose Always allow)</span></h2></div>';
+    const by = {};
+    for (const x of L) { const a = (by[key8(x.login)] ||= { login: x.login, jobs: 0, lines: 0, totes: 0, pallets: 0, first: x.st || x.cr, last: x.st || x.cr }); a.jobs++; a.lines += x.put; a.totes += x.totes; a.pallets += x.pallets; const t = x.st || x.cr; if (t < a.first) a.first = t; if (t > a.last) a.last = t; }
+    const P = Object.values(by).map((a) => ({ ...a, ...nameFor(a.login) })).sort((x, y) => y.lines - x.lines);
+    const top = P[0] ? P[0].lines : 1, sum = (f) => L.reduce((a, x) => a + f(x), 0);
+    return `<div class="card" style="margin-top:14px"><h2>🔁 Cross dock (CAIID06) <span>closed jobs · ${L.length} jobs · ${fmt(sum((x) => x.put))} lines · ${fmt(sum((x) => x.totes))} totes · ${P.length} people</span></h2>
+      <table><tr><th class="n">#</th><th>Name</th><th class="n">Jobs</th><th class="n">Lines put away</th><th class="n">Dest totes</th><th class="n">Pallets</th><th>First → last start</th><th></th></tr>
+      ${P.map((p, i) => `<tr class="prow" data-q="${esc(p.id)}"><td class="n">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td><b>${esc(p.name)}</b><div class="id">${esc(p.id)}</div></td><td class="n">${p.jobs}</td><td class="n big">${fmt(p.lines)}</td><td class="n">${fmt(p.totes)}</td><td class="n">${fmt(p.pallets)}</td><td>${p.first.slice(11, 16)} → ${p.last.slice(11, 16)}</td><td style="width:22%"><div class="bar"><i style="width:${(p.lines / top * 100).toFixed(1)}%"></i></div></td></tr>`).join('') || '<tr><td colspan="8" class="empty">No closed cross-dock jobs in this period</td></tr>'}</table>
+      <details class="fold" style="margin-top:12px"><summary>📋 Jobs <b>${L.length}</b></summary>
+      <table><tr><th>Job</th><th>Sorter</th><th>Created</th><th>Started</th><th class="n">Lines</th><th class="n">Skipped</th><th class="n">Totes</th><th class="n">Pallets</th><th class="n">Stores</th></tr>
+      ${L.map((x) => `<tr><td class="mono">${esc(x.id)}</td><td>${esc(nameFor(x.login).name.split(' ').slice(0, 3).join(' '))}<div class="id">${esc(x.login)}</div></td><td>${x.cr.slice(11, 16)}</td><td>${(x.st || '').slice(11, 16)}</td><td class="n">${x.put}</td><td class="n">${x.skip || ''}</td><td class="n">${x.totes}</td><td class="n">${x.pallets}</td><td class="n">${x.stores}</td></tr>`).join('')}</table></details>
+      <p class="note">Source: DC Universe › Sortation reports › Cross Doc Jobs Summary (source CAIID06, closed). Times converted from UTC to Cairo. The report gives lines (not units) and no close time, so the job start time is used.</p></div>`;
+  }
+
   function openJobsCard() {
     const op = (DATA.open || []).filter((j) => !j.lead).map((j) => { const n = nameFor(j.login); return { ...j, jid: j.id, nm: j.name || n.name, sid: j.pid || n.id, t0: tsMs(jobStart(j)) }; }).sort((a, b) => (a.t0 || 0) - (b.t0 || 0));
     const readAt = op.length ? op[0].readAt : '';
@@ -926,6 +945,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   const LANG = () => LS('dash_lang') || 'en';
   // جمل كاملة الأول (الأطول قبل الأقصر)، وبعدين كلمات
   const AR_PHRASES = [
+    ['Cross dock (CAIID06)', 'الكروس دوك (CAIID06)'], ['Cross dock', 'كروس دوك'], ['Lines put away', 'سطور اتحطت'], ['First → last start', 'أول ← آخر بداية'], ['No closed cross-dock jobs in this period', 'مفيش جوبات كروس دوك مقفولة في الفترة دي'], ['closed jobs', 'جوبات مقفولة'],
     ['Now — no action since the last one', 'دلوقتي — مفيش أي حركة من آخر واحدة'],
     [' · now ', ' · دلوقتي '], [' → now ', ' → دلوقتي '],
     ['Break times', 'مواعيد البريك'], ['Start a break now:', 'ابدأ بريك دلوقتي:'], ['Break on until', 'بريك لحد'], ['End break', 'خلّص البريك'], ['+ Add break', '+ ضيف بريك'], ['(selected)', '(المختارة)'], ['On break', 'في بريك'], ['☕ Break', '☕ بريك'],
@@ -1148,6 +1168,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     if (ctx.sf) for (const j of ctx.sf.jobs) add(j.login, 'Sortation', tsMs(`${ctx.sf.dateIso || ctx.sf.date} ${j.done || j.created}`), j.units, 'units');
     for (const t of ctx.qcT) add(t.login, 'QC', tsMs(t.at), 1, 'totes');
     for (const p of (DATA.releases || []).filter((p) => (!ctx.date || p.at.slice(0, 10) === ctx.date) && inShift(p.at.slice(11, 16), ctx.key))) add(p.login, 'Pallets', tsMs(p.at), 1, 'released');
+    for (const x of (DATA.xdock || []).filter((x) => (!ctx.date || x.date === ctx.date) && inShift((x.st || x.cr).slice(11, 16), ctx.key))) add(x.login, 'Cross dock', tsMs(x.st || x.cr), x.put, 'lines');
     for (const m of (DATA.merges || []).filter((m) => (!ctx.date || m.at.slice(0, 10) === ctx.date) && inShift(m.at.slice(11, 16), ctx.key))) add(m.login, 'Merge', tsMs(m.at), 1, 'lines');
     const pickOpen = {};
     for (const j of (DATA.pick || []).filter((j) => (!ctx.date || j.cr.slice(0, 10) === ctx.date) && inShift((j.cl || j.cr).slice(11, 16), ctx.key))) {
@@ -1308,6 +1329,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     for (const j of DATA.pick || []) if (key8(j.login) === k && inD(j.cr)) { const a = tsMs(j.cr), b = tsMs(j.cl) || 0; if (a && b >= a) iv.push([a, b]); else ptE(a); }
     for (const t of DATA.qc || []) if (key8(t.login) === k && inD(t.at)) ptE(tsMs(t.at));
     for (const m of DATA.merges || []) if (key8(m.login) === k && inD(m.at)) ptE(tsMs(m.at));
+    for (const x of DATA.xdock || []) if (key8(x.login) === k && (!date || x.date === date)) ptE(tsMs(x.st || x.cr));
     for (const p of DATA.releases || []) if (key8(p.login) === k && inD(p.at)) ptE(tsMs(p.at));
     return iv.sort((a, b) => a[0] - b[0]);
   }
@@ -1370,6 +1392,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     const base = (x) => String(x || '').replace(/_v\d+$/i, '').toUpperCase();
     const sortBy = {}, stageBy = {};
     for (const d of Object.keys(DATA.byDate || {})) for (const j of DATA.byDate[d]) for (const t of j.dt || []) { const e = { login: j.login, at: tsMs(`${d} ${j.done}`), job: j.id }; (sortBy[t.toUpperCase()] ||= []).push(e); (sortBy[base(t)] ||= []).push(e); }
+    for (const x of DATA.xdock || []) for (const t of x.dt) { const e = { login: x.login, at: tsMs(x.st || x.cr), job: x.id }; (sortBy[t.toUpperCase()] ||= []).push(e); (sortBy[base(t)] ||= []).push(e); }
     for (const r of ((DATA.stageTotes && DATA.stageTotes.rows) || [])) if (r[8]) { const e = { login: r[0], at: tsMs(r[5]) }; (stageBy[String(r[8]).toUpperCase()] ||= []).push(e); (stageBy[base(r[8])] ||= []).push(e); }
     const pick = (map, tote, at) => { const L = map[String(tote).toUpperCase()] || map[base(tote)] || []; const before = L.filter((e) => !at || e.at <= at + 3600000).sort((a, b) => b.at - a.at); return before[0] || L[0] || null; };
     const P = {}, add = (role, login, t) => { if (!login) return; const a = (P[role + key8(login)] ||= { role, login, totes: 0, mis: 0, exc: 0, dmg: 0 }); a.totes++; a.mis += t.missing; a.exc += t.excess; a.dmg += t.damaged; };
@@ -1437,8 +1460,8 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   }
 
   /* ===================== 🗂️ التوزيع الأساسي ===================== */
-  const SECS = ['Picking', 'Sortation', 'Staging', 'QC', 'Merge', 'Pallets'];
-  const SEC_AR = { Picking: '🛒 بيك', Sortation: '🏆 سورت', Staging: '📦 استيدج', QC: '🔍 QC', Merge: '🔀 ميرج', Pallets: '🚚 ديسباتش', Other: '🔧 حاجة تانية' };
+  const SECS = ['Picking', 'Sortation', 'Cross dock', 'Staging', 'QC', 'Merge', 'Pallets'];
+  const SEC_AR = { Picking: '🛒 بيك', Sortation: '🏆 سورت', Staging: '📦 استيدج', QC: '🔍 QC', 'Cross dock': '🔁 كروس دوك', Merge: '🔀 ميرج', Pallets: '🚚 ديسباتش', Other: '🔧 حاجة تانية' };
   const ASG = () => { try { return JSON.parse(LS('assign') || '{}'); } catch (e) { return {}; } };
   const asgSave = (o) => LS('assign', JSON.stringify(o));
   const earlyH = () => { const v = +LS('assign_early_h'); return isNaN(v) || LS('assign_early_h') == null ? 2 : v; };
@@ -1483,7 +1506,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   }
 
   /* ===================== 👥 الناس — الصفحة الأساسية ===================== */
-  const PIC = { Picking: '🛒', Sortation: '🏆', Staging: '📦', QC: '🔍', Pallets: '🚚', Merge: '🔀' };
+  const PIC = { Picking: '🛒', Sortation: '🏆', 'Cross dock': '🔁', Staging: '📦', QC: '🔍', Pallets: '🚚', Merge: '🔀' };
   function peopleTab(ctx) {
     const W = whoCompute(ctx);
     if (!W) return '<div class="card"><div class="empty">No attendance yet — press "🔄 Refresh" in Minutes so it reads the attendance sheet.</div></div>';
@@ -1512,7 +1535,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
       ${LS('who_q') ? `<div id="pcard">${personCard(LS('who_q'), ctx)}</div>` : ''}
       ${planCard(ctx, W)}
       <div class="chips">${chip('pf', 'all', f, 'Everyone present', pres.length)}${chip('pf', 'ok', f, '🟢 Working', cnt('ok'), 'c-ok')}${chip('pf', 'idle', f, '🟡 Idle', cnt('idle'), 'c-idle')}${chip('pf', 'none', f, '🔴 No activity', cnt('none'), 'c-none')}
-        <span class="sep"></span>${chip('pp', 'all', pf, 'All processes')}${['Picking', 'Sortation', 'Staging', 'QC', 'Merge', 'Pallets'].map((p) => chip('pp', p, pf, `${PIC[p]} ${p}`, pres.filter((r) => doneP(r, p)).length)).join('')}</div>
+        <span class="sep"></span>${chip('pp', 'all', pf, 'All processes')}${['Picking', 'Sortation', 'Cross dock', 'Staging', 'QC', 'Merge', 'Pallets'].map((p) => chip('pp', p, pf, `${PIC[p]} ${p}`, pres.filter((r) => doneP(r, p)).length)).join('')}</div>
       <table class="ptab"><tr><th>Name</th><th>Status</th><th>Working now</th><th>Idle for</th><th>Work time</th><th>Done today</th></tr>
       ${list.map((r) => `<tr class="w-${r.cls} prow" data-q="${esc(r.id)}" title="Click for full day"><td><b>${esc(r.name)}</b><div class="id">${esc(r.id)}</div></td><td>${badge[r.cls]}</td><td>${nowCell(r)}</td><td>${idleCell(r)}</td><td>${wtCell(r)}</td><td>${doneCell(r)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Nobody in this filter</td></tr>'}
       </table>
@@ -1649,7 +1672,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
         ${tabNow === 'merge' ? mergeTab({ label: shiftLabel(key), key, date: selDate }) : ''}
         ${tabNow === 'assign' ? assignTab({ stT, sf, qcT, label: shiftLabel(key), key, date: selDate, idleMin: acfg().idle }) : ''}
         ${tabNow === 'people' ? peopleTab({ stT, sf, qcT, label: shiftLabel(key), key, date: selDate, idleMin: acfg().idle })
-          : tabNow === 'sort' ? openJobsCard() + `<div class="card" style="margin-top:14px"><h2>🏆 Sortation productivity <span>${sf ? esc(sf.date || '') + ' · ' + esc(sf.shiftLabel) : ''}</span></h2>
+          : tabNow === 'sort' ? openJobsCard() + crossDockCard(key, selDate) + `<div class="card" style="margin-top:14px"><h2>🏆 Sortation productivity <span>${sf ? esc(sf.date || '') + ' · ' + esc(sf.shiftLabel) : ''}</span></h2>
             <table><tr><th class="n">#</th><th>Sorter</th><th class="n">Jobs</th><th class="n">Totes</th><th class="n">Units</th><th></th></tr>${sRows}</table></div>` + jobsDone(sf)
           : tabNow === 'stage' ? stageTab({ stT, gRows, key, label: shiftLabel(key) })
           : tabNow === 'qc' ? `<div class="card"><h2>🔍 QC productivity <span>${esc(shiftLabel(key))}${DATA.qcInfo ? ' · ' + (DATA.qcInfo.pct ? esc(DATA.qcInfo.pct) + ' complete' : '') : ''}</span></h2>

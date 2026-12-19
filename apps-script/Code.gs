@@ -17,7 +17,7 @@
  */
 
 // بيمسح صفوف التاريخ ده ويكتب الجديدة — كله في كتابة واحدة (أسرع بكتير من مسح صف صف)
-const CODE_VERSION = '4.5'; // رقم نسخة الكود — بيظهر لما تفتح لينك الـ Web app
+const CODE_VERSION = '4.6'; // رقم نسخة الكود — بيظهر لما تفتح لينك الـ Web app
 
 function replaceDay(sh, date, rows) {
   const last = sh.getLastRow(), ncol = Math.max(sh.getLastColumn(), rows[0].length);
@@ -139,6 +139,15 @@ function doPost(e) {
       // r = [login, name, pid, qty, startedAt, status, missing, excess, damaged, lead, job, tote]
       const rows = d.qc.rows.map((r) => [date, at, r[0], r[2], r[1], r[9] ? 'Y' : '', r[10] || '', r[11] || '', r[3], r[4] || '', r[5] || '', r[6], r[7], r[8]]);
       replaceDay(sh, date, rows);
+    }
+
+    // ---------- CrossDock (جوبات سورتيشن CAIID06 المقفولة — هيستوري بالتاريخ) ----------
+    if (d.crossDock && d.crossDock.date) {
+      const H = ['Date', 'Job', 'Login', 'Created', 'Started', 'Lines', 'Put Away', 'Skipped', 'Dest Totes', 'Dest Pallets', 'Stores', 'Container', 'ASN', 'Dest Tote IDs', 'Name', 'Staff ID'];
+      const sh = ss.getSheetByName('CrossDock') || ss.insertSheet('CrossDock');
+      sh.getRange(1, 1, 1, H.length).setValues([H]);
+      const rows = d.crossDock.rows.map((r) => r.slice(0, H.length));
+      if (rows.length) replaceDay(sh, d.crossDock.date, rows);
     }
 
     // ---------- Merges (Partial + Full merges من PACE — آخر يومين، بيتكتب من جديد كل مرة) ----------
