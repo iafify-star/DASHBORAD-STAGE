@@ -1383,6 +1383,24 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
 
 
   /* ===================== ⏱️ ساعات الشغل على السيستم لكل فرد ===================== */
+  // نقسّم ساعات الشغل على الأقسام من غير تكرار: كل دقيقة بتتحسب لقسم واحد بس
+  // (السكان المباشر أولى من جوبة مفتوحة؛ والفجوات القصيرة بتتحسب للقسم اللي قبلها) — فالمجموع = ساعات الشغل بالظبط
+  function splitByProcess(k, date, from, to, total) {
+    let iv = personIntervals(k, date); if (from) iv = iv.map(([a, b, p]) => [Math.max(a, from), Math.min(b, to || b), p]).filter(([a, b]) => b > a);
+    if (!iv.length) return [];
+    const M = 60000, t0 = Math.floor(Math.min(...iv.map((x) => x[0])) / M), t1 = Math.ceil(Math.max(...iv.map((x) => x[1])) / M), n = t1 - t0;
+    if (n <= 0 || n > 3 * 1440) return [];
+    const own = new Array(n).fill(null), pri = new Array(n).fill(-1);
+    for (const [a, b, p] of iv) { const point = b - a <= M, w = point ? 2 : 1; for (let m = Math.floor(a / M) - t0; m < Math.ceil(b / M) - t0; m++) if (m >= 0 && m < n && w >= pri[m]) { own[m] = p; pri[m] = w; } }
+    const gap = acfg().idle, cnt = {}; let last = null, run = 0;
+    for (let m = 0; m < n; m++) {
+      if (own[m]) { if (last && run && run <= gap) cnt[last] = (cnt[last] || 0) + run; run = 0; last = own[m]; if (!brkOverlap((t0 + m) * M, (t0 + m + 1) * M)) cnt[last] = (cnt[last] || 0) + 1; }
+      else if (last && !brkOverlap((t0 + m) * M, (t0 + m + 1) * M)) run++;
+    }
+    let out = Object.entries(cnt).map(([p, mins]) => [p, mins * M]).sort((a, b) => b[1] - a[1]);
+    const sum = out.reduce((a, x) => a + x[1], 0); if (sum && total) out = out.map(([p, v]) => [p, Math.round(v / sum * total / M) * M]); // نظبط التقريب علشان المجموع = الإجمالي
+    return out.filter(([, v]) => v > 0);
+  }
   function hoursTab(key, date, label) {
     const [b0, b1] = shiftBounds(key, date), to = b1 ? Math.min(b1, Date.now()) : 0;
     // كل اللي عمل أي حركة على السيستم في اليوم ده (من كل المصادر)
@@ -1400,7 +1418,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     let rows = [...L].map((k) => {
       const w = workTime(k, date, b0, to); if (!w.act) return null;
       const n = nameFor(RAW[k] || k), r = RT[k] || {};
-      const per = PR.map((p) => [p, workTime(k, date, b0, to, p).act]).filter(([, a]) => a > 0).sort((a, b) => b[1] - a[1]);
+      const per = splitByProcess(k, date, b0, to, w.act);
       return { k, name: (r.name && r.name.length > (n.name || '').length ? r.name : n.name) || RAW[k], id: r.id || n.id || k, team: r.sub || r.team || '', shift: r.shift || '', w, per };
     }).filter(Boolean);
     const teams = [...new Set(rows.map((r) => r.team).filter(Boolean))].sort();
@@ -1422,7 +1440,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
         <td class="n ${SH - r.w.act > 2 * 3600000 ? 'late' : ''}">${r.w.act >= SH ? '✓' : hm2(SH - r.w.act)}</td><td class="n"><span class="wp ${pc(shp(r.w.act))}">${shp(r.w.act)}%</span></td><td class="n">${hm2(Math.max(0, r.w.span - r.w.act))}</td><td class="n">${r.w.stops || ''}</td>
         <td>${r.per.map(([k, a]) => `<span class="pc">${PIC[k] || ''} ${hm2(a)}</span>`).join('')}</td></tr>`; }).join('') || '<tr><td colspan="12" class="empty">Nobody on the system in this period</td></tr>'}
       ${rows.length ? `<tr class="tot"><td></td><td><b>Total · ${rows.length} people</b></td><td></td><td></td><td></td><td class="n big"><b>${hm2(tot)}</b></td><td></td><td class="n">${hm2(Math.max(0, SH * rows.length - tot))}</td><td class="n">${shp(avg)}%</td><td class="n">${hm2(Math.max(0, span - tot))}</td><td></td><td></td></tr>` : ''}</table></div>
-      <p class="note">Working hours = time actually working on the system: jobs from start to close plus every scan, with gaps under ${acfg().idle} min counted as work and break time not counted. Of shift = working hours ÷ full 8-hour shift (work done in overtime counts toward it); Short of shift = what's left to reach 8 hours. Idle = time between first and last scan with no work. Counted inside the selected shift (with overtime); hours by process can add up to a bit more than the total when two jobs overlap.</p></div>`;
+      <p class="note">Working hours = time actually working on the system: jobs from start to close plus every scan, with gaps under ${acfg().idle} min counted as work and break time not counted. Of shift = working hours ÷ full 8-hour shift (work done in overtime counts toward it); Short of shift = what's left to reach 8 hours. Idle = time between first and last scan with no work. Counted inside the selected shift (with overtime); hours by process add up exactly to the working hours (when two things overlap, each minute goes to one process — a direct scan wins over an open job).</p></div>`;
   }
 
   /* ===================== 📅 ملخص الأسبوع ===================== */
