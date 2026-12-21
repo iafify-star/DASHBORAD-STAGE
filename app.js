@@ -973,6 +973,9 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   const LANG = () => LS('dash_lang') || 'en';
   // جمل كاملة الأول (الأطول قبل الأقصر)، وبعدين كلمات
   const AR_PHRASES = [
+    ['⏱️ Hours', '⏱️ ساعات الشغل'], ['System working hours per person', 'ساعات الشغل على السيستم لكل فرد'], ['People on the system', 'ناس اشتغلت على السيستم'], ['Total working hours', 'إجمالي ساعات الشغل'], ['Average per person', 'متوسط الفرد'], ['Work time %', 'نسبة وقت الشغل'], ['working ÷ first→last scan', 'الشغل ÷ من أول لآخر سكان'], ['sum of everyone', 'مجموع الكل'], ['working hours', 'ساعات شغل'],
+    ['First scan', 'أول سكان'], ['Last scan', 'آخر سكان'], ['Working hours', 'ساعات الشغل'], ['Work %', 'نسبة الشغل'], ['Hours by process', 'الساعات حسب القسم'], ['All teams', 'كل التيمات'], ['Not in attendance', 'مش في الحضور'], ['Nobody on the system in this period', 'محدش اشتغل على السيستم في الفترة دي'],
+    ['Working hours = time actually working on the system', 'ساعات الشغل = الوقت اللي اشتغله فعلاً على السيستم'],
     ['Cross dock — open now', 'الكروس دوك — المفتوح دلوقتي'], ['Lines not put away', 'سطور لسه ما اتحطتش'], ['lines not put away', 'سطر لسه ما اتحطش'], ['Oldest pending', 'أقدم بندينج'], ['Total · ', 'الإجمالي · '], ['Pending — biggest first', 'البندينج — من الكبير للصغير'], ['total lines', 'إجمالي السطور'], ['containers', 'كونتينر'], ['Put away / lines', 'اتحط / السطور'], ['No cross-dock job in progress', 'مفيش جوبة كروس دوك شغالة'], ['No pending cross-dock jobs', 'مفيش جوبات كروس دوك بندينج'], ['lines waiting', 'سطر مستني'], ['lines left of', 'سطر فاضل من'], ['in progress + pending', 'شغال + بندينج'], ['Waiting', 'مستني بقاله'],
     ['🔁 Cross dock', '🔁 الكروس دوك'], ['Cross dock — jobs closed', 'الكروس دوك — جوبات اتقفلت'], ['Destination totes', 'توتس اتملت'], ['Stores sorted to', 'فروع اتسرت لها'], ['sum per job', 'مجموع كل جوبة'], ['Jobs started per hour', 'جوبات بدأت في الساعة'], ['Lines per hour', 'سطور في الساعة'],
     ['Cross dock (CAIID06)', 'الكروس دوك (CAIID06)'], ['Cross dock', 'كروس دوك'], ['Lines put away', 'سطور اتحطت'], ['First → last start', 'أول ← آخر بداية'], ['No closed cross-dock jobs in this period', 'مفيش جوبات كروس دوك مقفولة في الفترة دي'], ['closed jobs', 'جوبات مقفولة'],
@@ -1354,18 +1357,18 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   /* ===================== ⏱️ وقت الشغل الفعلي ===================== */
   // كل حدث (توت استيدج، سطر ميرج، QC، ريليز) = دقيقة شغل، والجوبات (سورت/بيك) من بدايتها لنهايتها؛ وأي فجوة أقل من حد الوقفة بتتحسب شغل
   function personIntervals(k, date) {
-    const iv = [], ptE = (t) => { if (t) iv.push([t - 60000, t]); }, inD = (at) => !date || String(at || '').slice(0, 10) === date;
-    for (const r of ((DATA.stageTotes && DATA.stageTotes.rows) || [])) if (key8(r[0]) === k && inD(r[5])) ptE(tsMs(r[5]));
-    for (const d of Object.keys(DATA.byDate || {})) if (!date || d === date) for (const j of DATA.byDate[d]) if (key8(j.login) === k) { const a = tsMs(`${d} ${j.started || j.created}`), b = tsMs(`${d} ${j.done}`); if (a && b) iv.push(b >= a ? [a, b] : [a, b + 864e5]); }
-    for (const j of DATA.pick || []) if (key8(j.login) === k && inD(j.cr)) { const a = tsMs(j.cr), b = tsMs(j.cl) || 0; if (a && b >= a) iv.push([a, b]); else ptE(a); }
-    for (const t of DATA.qc || []) if (key8(t.login) === k && inD(t.at)) ptE(tsMs(t.at));
-    for (const m of DATA.merges || []) if (key8(m.login) === k && inD(m.at)) ptE(tsMs(m.at));
-    for (const x of DATA.xdock || []) if (key8(x.login) === k && (!date || x.date === date)) ptE(tsMs(x.st || x.cr));
-    for (const p of DATA.releases || []) if (key8(p.login) === k && inD(p.at)) ptE(tsMs(p.at));
+    const iv = [], ptE = (t, p) => { if (t) iv.push([t - 60000, t, p]); }, inD = (at) => !date || String(at || '').slice(0, 10) === date;
+    for (const r of ((DATA.stageTotes && DATA.stageTotes.rows) || [])) if (key8(r[0]) === k && inD(r[5])) ptE(tsMs(r[5]), 'Staging');
+    for (const d of Object.keys(DATA.byDate || {})) if (!date || d === date) for (const j of DATA.byDate[d]) if (key8(j.login) === k) { const a = tsMs(`${d} ${j.started || j.created}`), b = tsMs(`${d} ${j.done}`); if (a && b) iv.push(b >= a ? [a, b, 'Sortation'] : [a, b + 864e5, 'Sortation']); }
+    for (const j of DATA.pick || []) if (key8(j.login) === k && inD(j.cr)) { const a = tsMs(j.cr), b = tsMs(j.cl) || 0; if (a && b >= a) iv.push([a, b, 'Picking']); else ptE(a, 'Picking'); }
+    for (const t of DATA.qc || []) if (key8(t.login) === k && inD(t.at)) ptE(tsMs(t.at), 'QC');
+    for (const m of DATA.merges || []) if (key8(m.login) === k && inD(m.at)) ptE(tsMs(m.at), 'Merge');
+    for (const x of DATA.xdock || []) if (key8(x.login) === k && (!date || x.date === date)) ptE(tsMs(x.st || x.cr), 'Cross dock');
+    for (const p of DATA.releases || []) if (key8(p.login) === k && inD(p.at)) ptE(tsMs(p.at), 'Pallets');
     return iv.sort((a, b) => a[0] - b[0]);
   }
-  function workTime(k, date, from, to) { // from/to ms اختياري (حدود الوردية)
-    const gap = acfg().idle * 60000; let iv = personIntervals(k, date);
+  function workTime(k, date, from, to, proc) { // from/to ms اختياري (حدود الوردية) · proc = قسم واحد بس
+    const gap = acfg().idle * 60000; let iv = personIntervals(k, date); if (proc) iv = iv.filter((x) => x[2] === proc);
     if (from) iv = iv.map(([a, b]) => [Math.max(a, from), Math.min(b, to || b)]).filter(([a, b]) => b > a);
     if (!iv.length) return { act: 0, span: 0, pct: 0, stops: 0, longest: 0, first: 0, last: 0 };
     let act = 0, cs = iv[0][0], ce = iv[0][1], stops = 0, longest = 0;
@@ -1376,6 +1379,48 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   }
   const hm2 = (ms) => { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`; };
   function shiftBounds(key, date) { const sh = SHIFTS[key]; if (!sh || key === 'all' || !date) return [0, 0]; const a = tsMs(`${date} ${sh.from}`); let b = tsMs(`${date} ${shiftTo(key)}`); if (b <= a) b += 864e5; return [a, b + 59000]; }
+
+
+  /* ===================== ⏱️ ساعات الشغل على السيستم لكل فرد ===================== */
+  function hoursTab(key, date, label) {
+    const [b0, b1] = shiftBounds(key, date), to = b1 ? Math.min(b1, Date.now()) : 0;
+    // كل اللي عمل أي حركة على السيستم في اليوم ده (من كل المصادر)
+    const L = new Set(), RAW = {}, addL = (l) => { if (l) { L.add(key8(l)); if (!RAW[key8(l)] || String(l).length > RAW[key8(l)].length) RAW[key8(l)] = l; } }, inD = (at) => String(at || '').slice(0, 10) === date;
+    for (const r of ((DATA.stageTotes && DATA.stageTotes.rows) || [])) if (inD(r[5])) addL(r[0]);
+    for (const j of ((DATA.byDate || {})[date] || [])) addL(j.login);
+    for (const j of DATA.pick || []) if (inD(j.cr)) addL(j.login);
+    for (const t of DATA.qc || []) if (inD(t.at)) addL(t.login);
+    for (const m of DATA.merges || []) if (inD(m.at)) addL(m.login);
+    for (const x of DATA.xdock || []) if (x.date === date) addL(x.login);
+    for (const p of DATA.releases || []) if (inD(p.at)) addL(p.login);
+    const RT = {}; for (const r of DATA.roster || []) RT[key8(r.id)] = r;
+    const team = LS('hr_team') || 'all';
+    const PR = ['Picking', 'Sortation', 'Cross dock', 'Staging', 'QC', 'Merge', 'Pallets'];
+    let rows = [...L].map((k) => {
+      const w = workTime(k, date, b0, to); if (!w.act) return null;
+      const n = nameFor(RAW[k] || k), r = RT[k] || {};
+      const per = PR.map((p) => [p, workTime(k, date, b0, to, p).act]).filter(([, a]) => a > 0).sort((a, b) => b[1] - a[1]);
+      return { k, name: (r.name && r.name.length > (n.name || '').length ? r.name : n.name) || RAW[k], id: r.id || n.id || k, team: r.sub || r.team || '', shift: r.shift || '', w, per };
+    }).filter(Boolean);
+    const teams = [...new Set(rows.map((r) => r.team).filter(Boolean))].sort();
+    if (team !== 'all') rows = rows.filter((r) => (team === '__none' ? !r.team : r.team === team));
+    rows.sort((a, b) => b.w.act - a.w.act);
+    const tot = rows.reduce((a, r) => a + r.w.act, 0), span = rows.reduce((a, r) => a + r.w.span, 0);
+    const avg = rows.length ? tot / rows.length : 0, pc = (x) => (x >= 80 ? 'good' : x >= 60 ? 'mid' : 'bad');
+    const top = rows[0] ? rows[0].w.act : 1;
+    return `<div class="kpis k4">${[['People on the system', rows.length, esc(label)], ['Total working hours', hm2(tot), 'sum of everyone'], ['Average per person', hm2(avg), 'working hours'], ['Work time %', span ? Math.round(tot / span * 100) + '%' : '—', 'working ÷ first→last scan']].map(([k, v, d], i) => `<div class="kpi ${i === 0 ? 'dark' : ''}"><span class="kic">⏱️</span><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('')}</div>
+      <div class="card"><div class="phd"><h2>⏱️ System working hours per person <span>${esc(label)} · ${esc(date)}</span></h2>
+        <select id="hrt"><option value="all">All teams</option>${teams.map((t) => `<option ${t === team ? 'selected' : ''}>${esc(t)}</option>`).join('')}<option value="__none" ${team === '__none' ? 'selected' : ''}>Not in attendance</option></select></div>
+      <div style="overflow-x:auto"><table><tr><th class="n">#</th><th>Name</th><th>Team</th><th class="n">First scan</th><th class="n">Last scan</th><th class="n">Working hours</th><th style="width:14%"></th><th class="n">Idle</th><th class="n">Work %</th><th class="n">Stops</th><th>Hours by process</th></tr>
+      ${rows.map((r, i) => { const p = r.w.span ? Math.min(100, Math.round(r.w.act / r.w.span * 100)) : 100;
+        return `<tr class="prow" data-q="${esc(r.id)}"><td class="n">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td><b>${esc(r.name)}</b><div class="id">${esc(r.id)}</div></td><td>${esc(r.team)}${r.shift ? `<div class="id">${esc(r.shift)}</div>` : ''}</td>
+        <td class="n">${new Date(r.w.first).toTimeString().slice(0, 5)}</td><td class="n">${new Date(r.w.last).toTimeString().slice(0, 5)}</td>
+        <td class="n big">${hm2(r.w.act)}</td><td><div class="bar"><i style="width:${(r.w.act / top * 100).toFixed(1)}%"></i></div></td>
+        <td class="n">${hm2(Math.max(0, r.w.span - r.w.act))}</td><td class="n"><span class="wp ${pc(p)}">${p}%</span></td><td class="n">${r.w.stops || ''}</td>
+        <td>${r.per.map(([k, a]) => `<span class="pc">${PIC[k] || ''} ${hm2(a)}</span>`).join('')}</td></tr>`; }).join('') || '<tr><td colspan="11" class="empty">Nobody on the system in this period</td></tr>'}
+      ${rows.length ? `<tr class="tot"><td></td><td><b>Total · ${rows.length} people</b></td><td></td><td></td><td></td><td class="n big"><b>${hm2(tot)}</b></td><td></td><td class="n">${hm2(Math.max(0, span - tot))}</td><td class="n">${span ? Math.round(tot / span * 100) + '%' : ''}</td><td></td><td></td></tr>` : ''}</table></div>
+      <p class="note">Working hours = time actually working on the system: jobs from start to close plus every scan, with gaps under ${acfg().idle} min counted as work and break time not counted. Idle = time between first and last scan with no work. Counted inside the selected shift (with overtime); hours by process can add up to a bit more than the total when two jobs overlap.</p></div>`;
+  }
 
   /* ===================== 📅 ملخص الأسبوع ===================== */
   function weekTab(ctx) {
@@ -1696,7 +1741,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
         </div></header>
       <main>
         ${alertsBar(ALR)}
-        <div class="nav">${[['people', '👥 People'], ['assign', '🗂️ Assignment'], ['week', '📅 Week'], ['sum', '📊 Summary'], ['pick', '🛒 Picking'], ['sort', '🏆 Sortation'], ['xdock', '🔁 Cross dock'], ['stage', '📦 Staging'], ['qc', '🔍 QC'], ['merge', '🔀 Merges'], ['release', '📤 Release'], ['disp', '🚚 Dispatch']].map(([k, l]) => `<button class="tab ${tabNow === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
+        <div class="nav">${[['people', '👥 People'], ['assign', '🗂️ Assignment'], ['week', '📅 Week'], ['hours', '⏱️ Hours'], ['sum', '📊 Summary'], ['pick', '🛒 Picking'], ['sort', '🏆 Sortation'], ['xdock', '🔁 Cross dock'], ['stage', '📦 Staging'], ['qc', '🔍 QC'], ['merge', '🔀 Merges'], ['release', '📤 Release'], ['disp', '🚚 Dispatch']].map(([k, l]) => `<button class="tab ${tabNow === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
         ${KSHOW.length ? `<div class="kpis k${KSHOW.length}">${KSHOW.map((i) => KP[i]).join('')}</div>` : ''}
         ${tabNow === 'sum' ? charts : ''}
         ${tabNow === 'xdock' ? xdockTab(key, selDate, shiftLabel(key)) : ''}
@@ -1709,6 +1754,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
           : tabNow === 'stage' ? stageTab({ stT, gRows, key, label: shiftLabel(key) })
           : tabNow === 'qc' ? `<div class="card"><h2>🔍 QC productivity <span>${esc(shiftLabel(key))}${DATA.qcInfo ? ' · ' + (DATA.qcInfo.pct ? esc(DATA.qcInfo.pct) + ' complete' : '') : ''}</span></h2>
             <table><tr><th class="n">#</th><th>Name</th><th class="n">Totes</th><th class="n">Units</th><th class="n">Missing</th><th class="n">Excess</th><th class="n">Damaged</th><th></th></tr>${qRows}</table></div>` + qcIssues(qcT) + qcTimes(qcT, shiftLabel(key))
+          : tabNow === 'hours' ? hoursTab(key, selDate, shiftLabel(key))
           : tabNow === 'week' ? weekTab({ stT, sf, qcT, label: shiftLabel(key), key, date: selDate, idleMin: acfg().idle })
           : tabNow === 'pick' ? pickTab({ pkT, key, date: selDate, label: shiftLabel(key) })
           : tabNow === 'disp' ? dispTab({ key, date: selDate, label: shiftLabel(key) })
@@ -1747,6 +1793,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
       document.querySelectorAll('[data-bkdel]').forEach((b) => (b.onclick = () => { const B = BRK(); (B[b.dataset.bkdel] || []).splice(+b.dataset.i, 1); brkSave(B); render(); }));
       document.querySelectorAll('input[data-bk]').forEach((el) => (el.onchange = () => { const B = BRK(), r = (B[el.dataset.bk] || [])[+el.dataset.i]; if (r && el.value) { r[+el.dataset.f] = el.value; brkSave(B); render(); } }));
     }
+    if ($('hrt')) $('hrt').onchange = (e) => { LS('hr_team', e.target.value); render(); };
     document.querySelectorAll('[data-pf]').forEach((b) => (b.onclick = () => { LS('ppl_f', b.dataset.pf); render(); }));
     document.querySelectorAll('[data-pp]').forEach((b) => (b.onclick = () => { LS('ppl_p', b.dataset.pp); render(); }));
     document.querySelectorAll('.prow').forEach((tr) => (tr.onclick = () => { LS('who_q', tr.dataset.q); render(); const c = $('pcard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
