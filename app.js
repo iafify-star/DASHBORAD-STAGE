@@ -650,7 +650,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     if (!id) return silent ? null : showLogin();
     if (!silent) $('app').innerHTML = '<div class="loading">Loading data from the sheet...</div>';
     try {
-      const [sum, jobs, totes, disp, qc, sopen, roster, rels, picks, mrg, xd, xo] = await Promise.all([tab(id, 'Summary'), tab(id, 'Sort_Jobs'), tab(id, 'Staging_Totes'), tab(id, 'Dispatch_Pallets').catch(() => []), tab(id, 'QC_Totes').catch(() => []), tab(id, 'Sort_Open').catch(() => []), tab(id, 'Roster').catch(() => []), tab(id, 'Pallet_Releases').catch(() => []), tab(id, 'Picking_Jobs').catch(() => []), tab(id, 'Merges').catch(() => []), tab(id, 'CrossDock').catch(() => []), tab(id, 'CrossDock_Open').catch(() => [])]);
+      const [sum, jobs, totes, disp, qc, sopen, roster, rels, picks, mrg, xd, xo, spd] = await Promise.all([tab(id, 'Summary'), tab(id, 'Sort_Jobs'), tab(id, 'Staging_Totes'), tab(id, 'Dispatch_Pallets').catch(() => []), tab(id, 'QC_Totes').catch(() => []), tab(id, 'Sort_Open').catch(() => []), tab(id, 'Roster').catch(() => []), tab(id, 'Pallet_Releases').catch(() => []), tab(id, 'Picking_Jobs').catch(() => []), tab(id, 'Merges').catch(() => []), tab(id, 'CrossDock').catch(() => []), tab(id, 'CrossDock_Open').catch(() => []), tab(id, 'Sort_Pending').catch(() => [])]);
       const S = Object.fromEntries(sum.map((r) => [r.Key, r.Value]));
       // التحديث التلقائي: لو الشيت ما اتغيرش، أو انت بتكتب في البحث، ما نعيدش رسم الصفحة
       if (silent && DATA && S.updatedAt === DATA.updatedAt) return;
@@ -678,6 +678,8 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
         mergeRun: (mrg[0] || {})['PACE Run'] || '',
         xopen: xo.filter((r) => r.Job && r.Status && r.Created).map((r) => ({ id: r.Job, status: r.Status, login: r.Login, cr: normAt(r.Created), st: normAt(r.Started || ''), lines: num(r.Lines), left: num(r['Not Put Away']), put: num(r['Put Away']), skip: num(r.Skipped), cont: r.Container, asn: r.ASN, pb: r.Barcode, stores: num(r.Stores) })),
         xopenAt: (xo[0] || {})['Read At'] || '',
+        sortPend: spd.filter((r) => r.Job && r['Picking Container']).map((r) => ({ id: r.Job, wh: r.Warehouse, cont: r['Picking Container'], pj: r['Picking Job'], type: r['Picking Type'], zone: r.Zone, cr: normAt(r.Created), total: num(r['Total Qty']), qty: num(r['Pending Qty']), skus: num(r.SKUs) })),
+        sortPendAt: (spd[0] || {})['Read At'] || '',
         xdock: xd.filter((r) => r.Job && r.Created).map((r) => ({ date: r.Date, id: r.Job, login: r.Login, cr: normAt(r.Created), st: normAt(r.Started || ''), lines: num(r.Lines), put: num(r['Put Away']), skip: num(r.Skipped), totes: num(r['Dest Totes']), pallets: num(r['Dest Pallets']), stores: num(r.Stores), cont: r.Container, dt: String(r['Dest Tote IDs'] || '').split(/\s+/).filter(Boolean) })),
         pick: picks.filter((r) => /^PJ/.test(r['Picking Job'] || '') && r.Login).map((r) => ({ job: r['Picking Job'], login: r.Login, name: r.Name, pid: r['Staff ID'], type: r.Type, zone: r.Zone, status: r.Status || '', qty: num(r.Qty), cr: normAt(r['Created At']), cl: normAt(r['Closed At']) })),
         qcInfo: S.qcAt ? { at: S.qcAt, sys: S.qcSystematicQty, pct: S.qcCompletePct, date: S.qcDate } : null,
@@ -739,7 +741,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
       <table><tr><th>Job</th><th>Sorter</th><th>Created</th><th>Started</th><th>Open for</th><th class="n">Put away / lines</th><th class="n">Left</th><th style="width:18%">Progress</th></tr>
       ${IP.map((x) => { const pc = x.lines ? Math.round(x.put / x.lines * 100) : 0, om = jobMs(tsMs(x.st || x.cr), now) / 60000; return `<tr class="prow" data-q="${esc(nameFor(x.login).id)}"><td class="mono">${esc(x.id)}<div class="id">${esc(x.cont)}</div></td><td><b>${esc(nameFor(x.login).name)}</b><div class="id">${esc(x.login)}</div></td><td>${x.cr.slice(11, 16)}</td><td>${(x.st || '').slice(11, 16)}</td><td class="${om > 60 ? 'late' : ''}"><b>${age(x.st || x.cr)}</b></td><td class="n">${fmt(x.put)} / ${fmt(x.lines)}</td><td class="n big">${fmt(x.left)}</td><td><div class="bar"><i style="width:${pc}%"></i></div><div class="id">${pc}%</div></td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">No cross-dock job in progress</td></tr>'}</table>
       <h3 style="margin:14px 0 6px">Pending — biggest first <span class="muted">${PD.length} containers · ${fmt(sum(PD, (x) => x.lines))} total lines</span></h3>
-      <table class="pdtab"><tr><th class="n">#</th><th>container_barcode</th><th class="n">total_lines</th><th style="width:30%"></th><th class="muted">Waiting</th></tr>
+      <table class="pdtab"><tr><th class="n">No.</th><th>container_barcode</th><th class="n">total_lines</th><th style="width:30%"></th><th class="muted">Waiting</th></tr>
       ${PD.map((x, i) => `<tr><td class="n">${i + 1}</td><td class="mono"><b>${esc(x.cont)}</b></td><td class="n big">${fmt(x.lines)}</td><td><div class="bar"><i style="width:${(x.lines / (PD[0].lines || 1) * 100).toFixed(1)}%"></i></div></td><td class="muted ${now - tsMs(x.cr) > 2 * 3600000 ? 'late' : ''}">${age(x.cr)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">No pending cross-dock jobs</td></tr>'}
       ${PD.length ? `<tr class="tot"><td></td><td><b>Total · ${PD.length} containers</b></td><td class="n big"><b>${fmt(sum(PD, (x) => x.lines))}</b></td><td></td><td></td></tr>` : ''}</table>
       <p class="note">Pending and in-progress cross-dock jobs (CAIID06) created in the last 7 days. "Lines" = SKU lines to put away (the report has no unit quantity). Updates with every Refresh in Minutes.</p></div>`;
@@ -758,6 +760,19 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
       <table><tr><th>Job</th><th>Sorter</th><th>Created</th><th>Started</th><th class="n">Lines</th><th class="n">Skipped</th><th class="n">Totes</th><th class="n">Pallets</th><th class="n">Stores</th></tr>
       ${L.map((x) => `<tr><td class="mono">${esc(x.id)}</td><td>${esc(nameFor(x.login).name.split(' ').slice(0, 3).join(' '))}<div class="id">${esc(x.login)}</div></td><td>${x.cr.slice(11, 16)}</td><td>${(x.st || '').slice(11, 16)}</td><td class="n">${x.put}</td><td class="n">${x.skip || ''}</td><td class="n">${x.totes}</td><td class="n">${x.pallets}</td><td class="n">${x.stores}</td></tr>`).join('')}</table></details>
       <p class="note">Source: DC Universe › Sortation reports › Cross Doc Jobs Summary (source CAIID06, closed). Times converted from UTC to Cairo. The report gives lines (not units) and no close time, so the job start time is used.</p></div>`;
+  }
+
+
+  /* ===================== ⏳ جوبات السورتيشن البندينج — من الكبير للصغير ===================== */
+  function sortPendingCard() {
+    const L = [...(DATA.sortPend || [])].sort((a, b) => b.qty - a.qty || a.cr.localeCompare(b.cr)), now = Date.now();
+    if (!L.length) return `<div class="card" style="margin-top:14px"><h2>⏳ Pending sortation jobs <span>${(DATA.sortPend || []).length === 0 && !DATA.sortPendAt ? 'no data yet — press Refresh in Minutes (script v5.7)' : 'no pending jobs'}</span></h2></div>`;
+    const tot = L.reduce((a, x) => a + x.qty, 0), top = L[0].qty || 1;
+    return `<div class="card" style="margin-top:14px"><h2>⏳ Pending sortation jobs — biggest first <span>${L.length} containers · ${fmt(tot)} units waiting · as of ${esc(DATA.sortPendAt)}</span></h2>
+      <table><tr><th class="n">No.</th><th>Picking container</th><th>Job</th><th>Zone</th><th>Type</th><th class="n">SKUs</th><th class="n">Pending qty</th><th style="width:22%"></th><th>Waiting</th></tr>
+      ${L.map((x, i) => `<tr><td class="n">${i + 1}</td><td class="mono"><b>${esc(x.cont)}</b><div class="id">${esc(x.wh)}</div></td><td class="mono">${esc(x.id)}</td><td>${esc(x.zone)}</td><td>${esc(x.type)}</td><td class="n">${x.skus || ''}</td><td class="n big">${fmt(x.qty)}</td><td><div class="bar"><i style="width:${(x.qty / top * 100).toFixed(1)}%"></i></div></td><td class="${jobMs(tsMs(x.cr), now) > 2 * 3600000 ? 'late' : 'muted'}">${elapsedStr(jobMs(tsMs(x.cr), now))}</td></tr>`).join('')}
+      <tr class="tot"><td></td><td><b>Total · ${L.length} containers</b></td><td></td><td></td><td></td><td class="n">${fmt(L.reduce((a, x) => a + x.skus, 0))}</td><td class="n big"><b>${fmt(tot)}</b></td><td></td><td></td></tr></table>
+      <p class="note">Sortation jobs not started yet (picking containers waiting to be sorted), CAIID01 + CAIID02, created in the last 3 days. Sorted by pending qty, biggest first. Waiting = since the job was created (break time not counted).</p></div>`;
   }
 
   function openJobsCard() {
@@ -973,6 +988,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   const LANG = () => LS('dash_lang') || 'en';
   // جمل كاملة الأول (الأطول قبل الأقصر)، وبعدين كلمات
   const AR_PHRASES = [
+    ['Pending sortation jobs — biggest first', 'جوبات السورتيشن البندينج — من الكبير للصغير'], ['Pending sortation jobs', 'جوبات السورتيشن البندينج'], ['Picking container', 'كونتينر البيك'], ['Pending qty', 'الكمية البندينج'], ['units waiting', 'قطعة مستنية'], ['no pending jobs', 'مفيش جوبات بندينج'],
     ['⏱️ Hours', '⏱️ ساعات الشغل'], ['System working hours per person', 'ساعات الشغل على السيستم لكل فرد'], ['People on the system', 'ناس اشتغلت على السيستم'], ['Total working hours', 'إجمالي ساعات الشغل'], ['Average per person', 'متوسط الفرد'], ['Work time %', 'نسبة وقت الشغل'], ['working ÷ first→last scan', 'الشغل ÷ من أول لآخر سكان'], ['sum of everyone', 'مجموع الكل'], ['working hours', 'ساعات شغل'],
     ['Of the full shift', 'من الوردية كاملة'], ['Short of shift', 'ناقص من الوردية'], ['average of ', 'متوسط من '], [' shift', ' وردية'], ['Of shift = working hours ÷ full 8-hour shift (work done in overtime counts toward it); Short of shift = what\'s left to reach 8 hours.', 'من الوردية = ساعات الشغل ÷ الوردية كاملة 8 ساعات (الشغل في الأوفر تايم بيتحسب منها)؛ ناقص من الوردية = الباقي علشان يكمّل 8 ساعات.'],
     ['First scan', 'أول سكان'], ['Last scan', 'آخر سكان'], ['Working hours', 'ساعات الشغل'], ['Work %', 'نسبة الشغل'], ['Hours by process', 'الساعات حسب القسم'], ['All teams', 'كل التيمات'], ['Not in attendance', 'مش في الحضور'], ['Nobody on the system in this period', 'محدش اشتغل على السيستم في الفترة دي'],
@@ -1770,7 +1786,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
         ${tabNow === 'merge' ? mergeTab({ label: shiftLabel(key), key, date: selDate }) : ''}
         ${tabNow === 'assign' ? assignTab({ stT, sf, qcT, label: shiftLabel(key), key, date: selDate, idleMin: acfg().idle }) : ''}
         ${tabNow === 'people' ? peopleTab({ stT, sf, qcT, label: shiftLabel(key), key, date: selDate, idleMin: acfg().idle })
-          : tabNow === 'sort' ? openJobsCard() + `<div class="card" style="margin-top:14px"><h2>🏆 Sortation productivity <span>${sf ? esc(sf.date || '') + ' · ' + esc(sf.shiftLabel) : ''}</span></h2>
+          : tabNow === 'sort' ? openJobsCard() + sortPendingCard() + `<div class="card" style="margin-top:14px"><h2>🏆 Sortation productivity <span>${sf ? esc(sf.date || '') + ' · ' + esc(sf.shiftLabel) : ''}</span></h2>
             <table><tr><th class="n">#</th><th>Sorter</th><th class="n">Jobs</th><th class="n">Totes</th><th class="n">Units</th><th></th></tr>${sRows}</table></div>` + jobsDone(sf)
           : tabNow === 'stage' ? stageTab({ stT, gRows, key, label: shiftLabel(key) })
           : tabNow === 'qc' ? `<div class="card"><h2>🔍 QC productivity <span>${esc(shiftLabel(key))}${DATA.qcInfo ? ' · ' + (DATA.qcInfo.pct ? esc(DATA.qcInfo.pct) + ' complete' : '') : ''}</span></h2>
