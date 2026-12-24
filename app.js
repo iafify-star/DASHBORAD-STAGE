@@ -678,7 +678,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
         mergeRun: (mrg[0] || {})['PACE Run'] || '',
         xopen: xo.filter((r) => r.Job && r.Status && r.Created).map((r) => ({ id: r.Job, status: r.Status, login: r.Login, cr: normAt(r.Created), st: normAt(r.Started || ''), lines: num(r.Lines), left: num(r['Not Put Away']), put: num(r['Put Away']), skip: num(r.Skipped), cont: r.Container, asn: r.ASN, pb: r.Barcode, stores: num(r.Stores) })),
         xopenAt: (xo[0] || {})['Read At'] || '',
-        sortPend: spd.filter((r) => r.Job && r['Picking Container']).map((r) => ({ id: r.Job, wh: r.Warehouse, cont: r['Picking Container'], pj: r['Picking Job'], type: r['Picking Type'], zone: r.Zone, cr: normAt(r.Created), total: num(r['Total Qty']), qty: num(r['Pending Qty']), skus: num(r.SKUs) })),
+        sortPend: spd.filter((r) => r.Job && r['Picking Container']).map((r) => ({ id: r.Job, wh: r.Warehouse, cont: r['Picking Container'], pj: r['Picking Job'], type: r['Picking Type'], zone: r.Zone, cr: normAt(r.Created), total: num(r['Total Qty']), qty: num(r['Pending Qty']), skus: num(r.SKUs), items: String(r.Items || '').split(';;').filter(Boolean).map((t) => { const [sku, q, title, img] = t.split('|'); return { sku, qty: num(q), title, img }; }) })),
         sortPendAt: (spd[0] || {})['Read At'] || '',
         xdock: xd.filter((r) => r.Job && r.Created).map((r) => ({ date: r.Date, id: r.Job, login: r.Login, cr: normAt(r.Created), st: normAt(r.Started || ''), lines: num(r.Lines), put: num(r['Put Away']), skip: num(r.Skipped), totes: num(r['Dest Totes']), pallets: num(r['Dest Pallets']), stores: num(r.Stores), cont: r.Container, dt: String(r['Dest Tote IDs'] || '').split(/\s+/).filter(Boolean) })),
         pick: picks.filter((r) => /^PJ/.test(r['Picking Job'] || '') && r.Login).map((r) => ({ job: r['Picking Job'], login: r.Login, name: r.Name, pid: r['Staff ID'], type: r.Type, zone: r.Zone, status: r.Status || '', qty: num(r.Qty), cr: normAt(r['Created At']), cl: normAt(r['Closed At']) })),
@@ -764,13 +764,24 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
 
 
   /* ===================== ⏳ جوبات السورتيشن البندينج — من الكبير للصغير ===================== */
+  // لوحة جانبية: أصناف الكونتينر بالصور والكميات
+  function spDrawer() {
+    const id = LS('sp_open'); if (!id) return '';
+    const x = (DATA.sortPend || []).find((j) => j.id === id); if (!x) return '';
+    const IMG = 'https://z.nooncdn.com/tr:n-t_240/';
+    const items = [...(x.items || [])].sort((a, b) => b.qty - a.qty);
+    return `<div class="spd-bg" id="spdbg"></div><div class="spd" id="spd"><div class="spdh"><div><b class="mono">${esc(x.cont)}</b><div class="id">${esc(x.id)} · ${esc(x.zone)} · ${esc(x.type)}</div></div><button class="g" id="spdx">✕</button></div>
+      <div class="spds"><span><b>${fmt(x.qty)}</b> pending</span><span><b>${items.length || x.skus}</b> SKUs</span><span>waiting <b>${elapsedStr(jobMs(tsMs(x.cr)))}</b></span></div>
+      ${items.length ? `<div class="spdl">${items.map((i) => `<div class="spi">${i.img ? `<img loading="lazy" src="${IMG}${esc(i.img)}" alt="">` : '<div class="noimg">📦</div>'}<div class="spt"><div class="spn">${esc(i.title || '')}</div><div class="id mono">${esc(i.sku)}</div></div><div class="spq">${fmt(i.qty)}</div></div>`).join('')}
+        <div class="spi tot"><div class="spt"><b>Total</b></div><div class="spq">${fmt(items.reduce((a, i) => a + i.qty, 0))}</div></div></div>` : '<div class="empty">No item details yet — press Refresh in Minutes (script v5.8).</div>'}</div>`;
+  }
   function sortPendingCard() {
     const L = [...(DATA.sortPend || [])].sort((a, b) => b.qty - a.qty || a.cr.localeCompare(b.cr)), now = Date.now();
     if (!L.length) return `<div class="card" style="margin-top:14px"><h2>⏳ Pending sortation jobs <span>${(DATA.sortPend || []).length === 0 && !DATA.sortPendAt ? 'no data yet — press Refresh in Minutes (script v5.7)' : 'no pending jobs'}</span></h2></div>`;
     const tot = L.reduce((a, x) => a + x.qty, 0), top = L[0].qty || 1;
     return `<div class="card" style="margin-top:14px"><h2>⏳ Pending sortation jobs — biggest first <span>${L.length} containers · ${fmt(tot)} units waiting · as of ${esc(DATA.sortPendAt)}</span></h2>
       <table><tr><th class="n">No.</th><th>Picking container</th><th>Job</th><th>Zone</th><th>Type</th><th class="n">SKUs</th><th class="n">Pending qty</th><th style="width:22%"></th><th>Waiting</th></tr>
-      ${L.map((x, i) => `<tr><td class="n">${i + 1}</td><td class="mono"><b>${esc(x.cont)}</b><div class="id">${esc(x.wh)}</div></td><td class="mono">${esc(x.id)}</td><td>${esc(x.zone)}</td><td>${esc(x.type)}</td><td class="n">${x.skus || ''}</td><td class="n big">${fmt(x.qty)}</td><td><div class="bar"><i style="width:${(x.qty / top * 100).toFixed(1)}%"></i></div></td><td class="${jobMs(tsMs(x.cr), now) > 2 * 3600000 ? 'late' : 'muted'}">${elapsedStr(jobMs(tsMs(x.cr), now))}</td></tr>`).join('')}
+      ${L.map((x, i) => `<tr class="sprow" data-sp="${esc(x.id)}" title="Click to see the items"><td class="n">${i + 1}</td><td class="mono"><b>${esc(x.cont)}</b> <span class="muted">🖼️</span><div class="id">${esc(x.wh)}</div></td><td class="mono">${esc(x.id)}</td><td>${esc(x.zone)}</td><td>${esc(x.type)}</td><td class="n">${x.skus || ''}</td><td class="n big">${fmt(x.qty)}</td><td><div class="bar"><i style="width:${(x.qty / top * 100).toFixed(1)}%"></i></div></td><td class="${jobMs(tsMs(x.cr), now) > 2 * 3600000 ? 'late' : 'muted'}">${elapsedStr(jobMs(tsMs(x.cr), now))}</td></tr>`).join('')}
       <tr class="tot"><td></td><td><b>Total · ${L.length} containers</b></td><td></td><td></td><td></td><td class="n">${fmt(L.reduce((a, x) => a + x.skus, 0))}</td><td class="n big"><b>${fmt(tot)}</b></td><td></td><td></td></tr></table>
       <p class="note">Sortation jobs not started yet (picking containers waiting to be sorted), CAIID01 + CAIID02, created in the last 3 days. Sorted by pending qty, biggest first. Waiting = since the job was created (break time not counted).</p></div>`;
   }
@@ -988,6 +999,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
   const LANG = () => LS('dash_lang') || 'en';
   // جمل كاملة الأول (الأطول قبل الأقصر)، وبعدين كلمات
   const AR_PHRASES = [
+    ['Click to see the items', 'دوس تشوف الأصناف'], ['waiting ', 'مستني بقاله '], ['Total', 'الإجمالي'], [' pending', ' بندينج'], ['No item details yet — press Refresh in Minutes (script v5.8).', 'لسه مفيش تفاصيل الأصناف — دوس تحديث في Minutes (سكريبت v5.8).'],
     ['Pending sortation jobs — biggest first', 'جوبات السورتيشن البندينج — من الكبير للصغير'], ['Pending sortation jobs', 'جوبات السورتيشن البندينج'], ['Picking container', 'كونتينر البيك'], ['Pending qty', 'الكمية البندينج'], ['units waiting', 'قطعة مستنية'], ['no pending jobs', 'مفيش جوبات بندينج'],
     ['⏱️ Hours', '⏱️ ساعات الشغل'], ['System working hours per person', 'ساعات الشغل على السيستم لكل فرد'], ['People on the system', 'ناس اشتغلت على السيستم'], ['Total working hours', 'إجمالي ساعات الشغل'], ['Average per person', 'متوسط الفرد'], ['Work time %', 'نسبة وقت الشغل'], ['working ÷ first→last scan', 'الشغل ÷ من أول لآخر سكان'], ['sum of everyone', 'مجموع الكل'], ['working hours', 'ساعات شغل'],
     ['Of the full shift', 'من الوردية كاملة'], ['Short of shift', 'ناقص من الوردية'], ['average of ', 'متوسط من '], [' shift', ' وردية'], ['Of shift = working hours ÷ full 8-hour shift (work done in overtime counts toward it); Short of shift = what\'s left to reach 8 hours.', 'من الوردية = ساعات الشغل ÷ الوردية كاملة 8 ساعات (الشغل في الأوفر تايم بيتحسب منها)؛ ناقص من الوردية = الباقي علشان يكمّل 8 ساعات.'],
@@ -1765,7 +1777,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
       kpi('QC — done', fmt(qcQ), `units · ${fmt(qcTo)} totes · ${qcIss} issues · ${esc(shiftLabel(key))}`, 'dark'),
       kpi('Pending Dispatch', DATA.dispatch ? fmt(DATA.dispatch.pallets.reduce((t, r) => t + r[3], 0)) : '—', DATA.dispatch ? `units · ${DATA.dispatch.pallets.length} pallets · live` : 'Run Refresh all in Minutes')];
     const KSHOW = { sum: [0, 1, 2, 3, 4, 5, 6], pick: [0], sort: [1, 2], stage: [3, 4], qc: [5], disp: [6] }[tabNow] || [];
-    $('app').innerHTML = `${LS('bk_open') === '1' ? breakPanel(key) : ''}
+    $('app').innerHTML = `${LS('bk_open') === '1' ? breakPanel(key) : ''}${tabNow === 'sort' ? spDrawer() : ''}
       <header><img src="${LOGO}"><div><h1>Warehouse Operations Dashboard</h1><div class="sub"><span class="fresh" id="fresh" data-ts="${tsMs(DATA.updatedAt) || ''}"></span> <span id="live" class="live"></span>${so ? ' · sortation ' + esc(so.date || '') : ''} <span class="msg" id="msg"></span></div></div>
         <div class="ctl">
           <select id="dt" title="Sortation day">${(DATA.dates || []).map((d) => `<option ${so && d === so.date ? 'selected' : ''}>${esc(d)}</option>`).join('') || '<option>—</option>'}</select>
@@ -1831,6 +1843,8 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
       document.querySelectorAll('input[data-bk]').forEach((el) => (el.onchange = () => { const B = BRK(), r = (B[el.dataset.bk] || [])[+el.dataset.i]; if (r && el.value) { r[+el.dataset.f] = el.value; brkSave(B); render(); } }));
     }
     if ($('hrt')) $('hrt').onchange = (e) => { LS('hr_team', e.target.value); render(); };
+    document.querySelectorAll('[data-sp]').forEach((tr) => (tr.onclick = () => { LS('sp_open', tr.dataset.sp); render(); }));
+    if ($('spdx')) { const cl = () => { LS('sp_open', ''); render(); }; $('spdx').onclick = cl; $('spdbg').onclick = cl; }
     document.querySelectorAll('[data-pf]').forEach((b) => (b.onclick = () => { LS('ppl_f', b.dataset.pf); render(); }));
     document.querySelectorAll('[data-pp]').forEach((b) => (b.onclick = () => { LS('ppl_p', b.dataset.pp); render(); }));
     document.querySelectorAll('.prow').forEach((tr) => (tr.onclick = () => { LS('who_q', tr.dataset.q); render(); const c = $('pcard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));

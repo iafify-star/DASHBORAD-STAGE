@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      5.7
+// @version      5.8
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @match        https://dashborad-stage.iafify.workers.dev/*
@@ -933,9 +933,15 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
         // جوبات السورتيشن البندينج (لسه ما بدأتش) — آخر 3 أيام علشان المتعلق من بدري يبان
         try {
           const from = new Date(new Date(date + 'T12:00:00Z') - 3 * 864e5).toISOString().slice(0, 10);
-          const pcsv = await P('export-batch-sortation-view', { ...base, dataDateFrom: from, statusList: ['pending'] }, true);
-          const rr = parseCsv(String(pcsv).replace(/^\ufeff+/, '').trim()); const H = (rr[0] || []).map((h) => String(h).replace(/^\ufeff+/, '').trim().toLowerCase()); const I = (k) => H.indexOf(k);
-          const rows = rr.slice(1).filter((r) => r[I('job_nr')] && /pending/i.test(r[I('job_status')] || '')).map((r) => [r[I('job_nr')], r[I('source_warehouse')] || '', r[I('picking_container')] || '', r[I('picking_job_nr')] || '', r[I('picking_type')] || '', r[I('picking_zone')] || '', r[I('job_created_at')] || '', +r[I('total_qty')] || 0, +r[I('pending_qty')] || 0, String(r[I('picking_container_skus')] || '').split(',').filter((x) => x.trim()).length]);
+          // الـ view (مش الإكسبورت) فيه أصناف كل كونتينر بالاسم والكمية والصورة
+          const list = [];
+          for (let off = 0; off < 5000; off += 500) { const j = await P('batch-sortation-view', { ...base, dataDateFrom: from, statusList: ['pending'], numberOfRows: 500, offset: off }); const d = (j && j.data) || []; list.push(...d); if (d.length < 500) break; }
+          const clean = (v) => String(v == null ? '' : v).replace(/[|;\n\r]+/g, ' ').trim();
+          const rows = list.filter((x) => x.job_nr && /pending/i.test(x.job_status || '')).map((x) => {
+            const items = x.picking_container_items || [];
+            return [x.job_nr, x.source_warehouse || '', x.picking_container || '', x.picking_job_nr || '', x.picking_type || '', x.picking_zone || '', String(x.job_created_at || '').replace('T', ' ').slice(0, 19), +x.total_qty || 0, +x.pending_qty || 0, items.length,
+              items.map((i) => [clean(i.sku), +i.qty || 0, clean(i.title), clean((i.image_keys || [])[0])].join('|')).join(';;')];
+          });
           GM_setValue('lastSortPending', { at: now(), rows });
         } catch (e2) { console.warn('sort pending', e2); }
       } catch (e) { console.warn(e); errs.push('السورتيشن'); badSteps.push(1); }

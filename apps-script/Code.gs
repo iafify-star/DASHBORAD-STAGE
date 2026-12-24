@@ -17,7 +17,7 @@
  */
 
 // بيمسح صفوف التاريخ ده ويكتب الجديدة — كله في كتابة واحدة (أسرع بكتير من مسح صف صف)
-const CODE_VERSION = '4.8'; // رقم نسخة الكود — بيظهر لما تفتح لينك الـ Web app
+const CODE_VERSION = '4.9'; // رقم نسخة الكود — بيظهر لما تفتح لينك الـ Web app
 
 function replaceDay(sh, date, rows) {
   const last = sh.getLastRow(), ncol = Math.max(sh.getLastColumn(), rows[0].length);
@@ -161,11 +161,11 @@ function doPost(e) {
 
     // ---------- Sort_Pending (جوبات السورتيشن البندينج — بيتكتب من جديد كل مرة) ----------
     if (d.sortPending && d.sortPending.rows) {
-      const H = ['Job', 'Warehouse', 'Picking Container', 'Picking Job', 'Picking Type', 'Zone', 'Created', 'Total Qty', 'Pending Qty', 'SKUs', 'Read At'];
+      const H = ['Job', 'Warehouse', 'Picking Container', 'Picking Job', 'Picking Type', 'Zone', 'Created', 'Total Qty', 'Pending Qty', 'SKUs', 'Read At', 'Items'];
       const sh = ss.getSheetByName('Sort_Pending') || ss.insertSheet('Sort_Pending');
       sh.clearContents();
       sh.getRange(1, 1, 1, H.length).setValues([H]);
-      const rows = d.sortPending.rows.map((r) => r.slice(0, 10).concat([d.sortPending.at || now]).map((x) => String(x == null ? '' : x)));
+      const rows = d.sortPending.rows.map((r) => r.slice(0, 10).concat([d.sortPending.at || now, r[10] || '']).map((x) => String(x == null ? '' : x)));
       if (rows.length) sh.getRange(2, 1, rows.length, H.length).setNumberFormat('@').setValues(rows);
     }
 
