@@ -772,7 +772,7 @@ ${dispRows.length ? `<h2>Pending dispatch <span>${dispRows.length} branches · $
     const items = [...(x.items || [])].sort((a, b) => b.qty - a.qty);
     return `<div class="spd-bg" id="spdbg"></div><div class="spd" id="spd"><div class="spdh"><div><b class="mono">${esc(x.cont)}</b><div class="id">${esc(x.id)} · ${esc(x.zone)} · ${esc(x.type)}</div></div><button class="g" id="spdx">✕</button></div>
       <div class="spds"><span><b>${fmt(x.qty)}</b> pending</span><span><b>${items.length || x.skus}</b> SKUs</span><span>waiting <b>${elapsedStr(jobMs(tsMs(x.cr)))}</b></span></div>
-      ${items.length ? `<div class="spdl">${items.map((i) => `<div class="spi">${i.img ? `<img loading="lazy" src="${IMG}${esc(i.img)}" alt="">` : '<div class="noimg">📦</div>'}<div class="spt"><div class="spn">${esc(i.title || '')}</div><div class="id mono">${esc(i.sku)}</div></div><div class="spq">${fmt(i.qty)}</div></div>`).join('')}
+      ${items.length ? `<div class="spdl">${items.map((i) => `<div class="spi">${i.img ? `<img loading="lazy" src="${IMG}${esc(i.img)}.jpg" alt="" onerror="this.onerror=null;this.src='https://f.nooncdn.com/p/${esc(i.img)}.jpg?width=240'">` : '<div class="noimg">📦</div>'}<div class="spt"><div class="spn">${esc(i.title || '')}</div><div class="id mono">${esc(i.sku)}</div></div><div class="spq">${fmt(i.qty)}</div></div>`).join('')}
         <div class="spi tot"><div class="spt"><b>Total</b></div><div class="spq">${fmt(items.reduce((a, i) => a + i.qty, 0))}</div></div></div>` : '<div class="empty">No item details yet — press Refresh in Minutes (script v5.8).</div>'}</div>`;
   }
   function sortPendingCard() {
