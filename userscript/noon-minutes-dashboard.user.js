@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         noon Minutes — تقارير السورتيشن والاستيدج (أوفلاين)
 // @namespace    caiid01.reports
-// @version      5.8
+// @version      5.9
 // @description  يحسب شغل كل سورتر من تفاصيل Picking Container ويطلع تقرير "أبطال السورتيشن" + ملخص المدير (Staging / Pending Staging / Sortation) من غير أي AI
 // @match        https://minutes-central-warehouse.noon.team/*
 // @match        https://dashborad-stage.iafify.workers.dev/*
@@ -937,10 +937,17 @@ h1 .hl{background:#DB3332;color:#fff;padding:0 3mm;border-radius:2mm;display:inl
           const list = [];
           for (let off = 0; off < 5000; off += 500) { const j = await P('batch-sortation-view', { ...base, dataDateFrom: from, statusList: ['pending'], numberOfRows: 500, offset: off }); const d = (j && j.data) || []; list.push(...d); if (d.length < 500) break; }
           const clean = (v) => String(v == null ? '' : v).replace(/[|;\n\r]+/g, ' ').trim();
+          // الباركود (GTIN) لكل SKU من Inventory View — بنحفظه علشان ما نسألش عن نفس الـ SKU تاني
+          const GT = GM_getValue('skuGtin', {}) || {};
+          const need = [...new Set(list.flatMap((x) => (x.picking_container_items || []).map((i) => i.sku)).filter((k) => k && !(k in GT)))].slice(0, 400);
+          for (let q = 0; q < need.length; q += 8) await Promise.all(need.slice(q, q + 8).map(async (k) => {
+            try { const j = await P('inventory-sku-location-view', { warehouses: ['CAIID01', 'CAIID02'], numberOfRows: 1, offset: 0, sku: k }); const r0 = ((j && j.data) || [])[0]; if (r0 && r0.sku === k) GT[k] = String(r0.gtin || '').trim(); } catch (e) {}
+          }));
+          GM_setValue('skuGtin', GT);
           const rows = list.filter((x) => x.job_nr && /pending/i.test(x.job_status || '')).map((x) => {
             const items = x.picking_container_items || [];
             return [x.job_nr, x.source_warehouse || '', x.picking_container || '', x.picking_job_nr || '', x.picking_type || '', x.picking_zone || '', String(x.job_created_at || '').replace('T', ' ').slice(0, 19), +x.total_qty || 0, +x.pending_qty || 0, items.length,
-              items.map((i) => [clean(i.sku), +i.qty || 0, clean(i.title), clean((i.image_keys || [])[0])].join('|')).join(';;')];
+              items.map((i) => [clean(i.sku), +i.qty || 0, clean(i.title), clean((i.image_keys || [])[0]), clean(GT[i.sku] || '')].join('|')).join(';;')];
           });
           GM_setValue('lastSortPending', { at: now(), rows });
         } catch (e2) { console.warn('sort pending', e2); }
